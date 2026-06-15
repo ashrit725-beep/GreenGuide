@@ -1,0 +1,105 @@
+{
+  "theme": "Light",
+  "archetype": "1 (Organic & Earthy)",
+  "design_philosophy": {
+    "fusion": "Mix botanical illustration aesthetics with modern ag-tech precision and UI glassmorphism.",
+    "emotion": "Trust, calm, growth, natural abundance, and grounded reliability.",
+    "negative_space": "Generous spacing philosophy (2-3x typical design) to breathe life into the UI.",
+    "anti_patterns": "Avoid 'Bootstrap' columns, generic SaaS blue/teal/purple, over-centered text, and raw Shadcn styling without customization."
+  },
+  "color_palette": {
+    "background": "#F9F8F6",
+    "surface": "#FFFFFF",
+    "surface_secondary": "#F0EFEB",
+    "primary": "#4A6741",
+    "primary_hover": "#3D5635",
+    "secondary": "#9BA383",
+    "accent": "#C49A6C",
+    "text_primary": "#2C332A",
+    "text_secondary": "#5C6658",
+    "border": "#E4E2DC",
+    "success": "#3E664A",
+    "warning": "#C78235",
+    "danger": "#A84C4C",
+    "note": "Tint neutral greys with warm beige/sand to feel alive. Ensure minimum 4.5:1 contrast."
+  },
+  "typography": {
+    "strategy": "Botanical Elegance + Accessible Utility",
+    "fonts": {
+      "heading": "Cormorant Garamond",
+      "body": "Outfit",
+      "accent": "Caveat"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-none font-medium text-text-primary",
+      "h2": "text-3xl sm:text-4xl tracking-tight leading-tight font-medium text-text-primary",
+      "h3": "text-xl sm:text-2xl leading-snug font-medium text-text-primary",
+      "h4": "text-lg sm:text-xl leading-snug font-medium text-text-primary",
+      "body_large": "text-lg leading-relaxed text-text-secondary",
+      "body": "text-base leading-relaxed text-text-secondary",
+      "small": "text-sm leading-normal text-text-secondary",
+      "overline": "text-xs tracking-[0.2em] uppercase font-bold text-accent"
+    }
+  },
+  "spacing_and_layout": {
+    "strategy": "Airy, asymmetric grids with massive breathing room.",
+    "container_padding": "px-6 sm:px-12 md:px-24 py-16 sm:py-24 md:py-32",
+    "grid_bento": "grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8",
+    "card_padding": "p-8 sm:p-10",
+    "border_radius": "rounded-2xl"
+  },
+  "components": {
+    "cards": "Flat background (surface_secondary or white), no shadow, 1px subtle border (border). Hover: -translate-y-1, subtle shadow-lg, border color darkens.",
+    "buttons": "Primary: bg-primary text-white hover:bg-primary_hover rounded-full px-8 py-3 transition-all. Secondary: bg-transparent border border-primary text-primary hover:bg-primary hover:text-white rounded-full px-8 py-3.",
+    "inputs": "Shadcn defaults overridden with border-border bg-transparent focus:ring-2 focus:ring-primary/20 focus:border-primary rounded-xl.",
+    "headers": "Crystal Glassmorphism: backdrop-blur-xl bg-[#F9F8F6]/80 border-b border-[#E4E2DC]/50. Z-index 50."
+  },
+  "motion": {
+    "hover_states": "transition-all duration-300 ease-in-out",
+    "page_transitions": "opacity 0.3s ease",
+    "stagger": "staggered entrance animations for lists, encyclopedias, and store cards."
+  },
+  "visual_enhancers": {
+    "textures": "Subtle paper or natural grain overlays on backgrounds to break digital flatness.",
+    "icons": "lucide-react with thin stroke-width (1.5) for elegance.",
+    "glassmorphism": "Used strictly for headers and sticky elements to maintain readability."
+  },
+  "images": {
+    "hero_visual": {
+      "url": "https://images.unsplash.com/photo-1623005366105-b25ab78df21e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBncmVlbiUyMGdhcmRlbiUyMGdyZWVuaG91c2V8ZW58MHx8fHwxNzgxNTQxMzcyfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Green plants on green grass field during daytime. Used for landing page hero background."
+    },
+    "plant_encyclopedia": {
+      "url": "https://images.unsplash.com/photo-1536147210925-5cb7a7a4f9fe?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwyfHxoZWFsdGh5JTIwZ3JlZW4lMjBwbGFudCUyMGxlYXZlc3xlbnwwfHx8fDE3ODE1NDEzNzJ8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Close-up photography of green leafed plant. Used in plant scanner/encyclopedia headers."
+    },
+    "farmer_dashboard": {
+      "url": "https://images.unsplash.com/photo-1673538064388-21d1aaaf6594?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHw0fHxmYXJtZXIlMjBjaGVja2luZyUyMGNyb3BzJTIwdGFibGV0fGVufDB8fHx8MTc4MTU0MTM3Mnww&ixlib=rb-4.1.0&q=85",
+      "description": "A man standing in a field holding a plant. Used for AGROPal farmer-focused section."
+    },
+    "community_avatar": {
+      "url": "https://images.unsplash.com/photo-1607892408220-c80c0f8651d0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwzfHxmYXJtZXIlMjBjaGVja2luZyUyMGNyb3BzJTIwdGFibGV0fGVufDB8fHx8MTc4MTU0MTM3Mnww&ixlib=rb-4.1.0&q=85",
+      "description": "Woman in yellow long sleeve shirt carrying brown basket. Good for testimonials/avatars."
+    },
+    "texture_bg": {
+      "url": "https://images.unsplash.com/photo-1585328000852-779be6a6582b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwxfHxoZWFsdGh5JTIwZ3JlZW4lMjBwbGFudCUyMGxlYXZlc3xlbnwwfHx8fDE3ODE1NDEzNzJ8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Water droplets on green leaves. Used for organic background textures."
+    },
+    "store_finder": {
+      "url": "https://images.unsplash.com/photo-1692039917658-092a07fea3ec?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjBncmVlbiUyMGdhcmRlbiUyMGdyZWVuaG91c2V8ZW58MHx8fHwxNzgxNTQxMzcyfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Small greenhouse yard. Perfect for local nursery/store cards."
+    }
+  },
+  "testing": {
+    "data_testid_rule": "All interactive and key informational elements MUST include a data-testid attribute. Use kebab-case, role-based. Example: data-testid='plant-scan-submit-button'. Apply this rule to all .js files."
+  },
+  "instructions_to_main_agent": [
+    "Build the UI utilizing pure HTML/Tailwind for marketing-heavy pages, and highly customized Shadcn components for dashboard/app views.",
+    "Do NOT use 'Inter', 'Roboto', 'Open Sans', 'Lato' for headings. The chosen heading font is Cormorant Garamond.",
+    "All .js files must feature `data-testid` on interactive elements.",
+    "For the dashboard metrics, utilize Shadcn chart components with the natural color palette defined.",
+    "Hero Image Overlay MUST be soft: max `bg-black/50` or a gradient overlay to maintain legibility without killing the image.",
+    "No generic full-screen gradients. Apply textured backgrounds or solid earthy tones.",
+    "Remember to build for a calm, earthy aesthetic (Archetype 1) and combine consumer gardening components with ag-tech farmer tools."
+  ]
+}
