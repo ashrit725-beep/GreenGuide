@@ -3,6 +3,7 @@ import {
   Tractor, Droplets, Sprout, Satellite, TrendingUp, TrendingDown, Loader2, Wifi, WifiOff,
   CheckCircle2, AlertTriangle, Activity, Leaf, Gauge, CloudRain, RadioTower, Send, Building2,
   Home, Users, ArrowUpRight, Sparkles, Signal, Globe2, Clock, Database, Plus, Trash2, X,
+  Pencil, History, ListTodo, Sun, Cloud, Wind, Thermometer,
 } from "lucide-react";
 import {
   LineChart, Line, ComposedChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -12,9 +13,12 @@ import api from "../lib/api";
 import { PageHeader } from "../components/ui-bits";
 import FarmSimulator from "../components/FarmSimulator";
 import FarmEnterprise from "../components/FarmEnterprise";
+import FarmBriefing from "../components/FarmBriefing";
+import FarmTasks from "../components/FarmTasks";
 
 const TABS = [
   { id: "overview", label: "Fields", icon: Activity },
+  { id: "tasks", label: "Tasks", icon: ListTodo },
   { id: "irrigation", label: "Smart Irrigation", icon: Droplets },
   { id: "simulator", label: "Season Simulator", icon: Sparkles },
   { id: "connectivity", label: "Satellite & Offline", icon: Satellite },
@@ -112,6 +116,7 @@ export default function Farmer() {
       ) : (
         <>
           {tab === "overview" && <Overview fields={data.fields} reload={loadOverview} />}
+          {tab === "tasks" && <FarmTasks />}
           {tab === "irrigation" && <Irrigation fields={data.fields} reload={loadOverview} />}
           {tab === "simulator" && <FarmSimulator />}
           {tab === "connectivity" && <Connectivity />}
@@ -170,21 +175,44 @@ const STAGES = ["Seedling", "Vegetative", "Tasseling", "Flowering", "Fruiting", 
 function Overview({ fields, reload }) {
   const moistureColor = (m) => (m >= 30 ? "bg-chart-1" : m >= 22 ? "bg-accent" : "bg-destructive");
   const chartData = fields.map((f) => ({ name: f.name, Yield: f.yield_forecast_tons, Health: f.health, NDVI: Math.round(f.ndvi * 100) }));
-  const [showAdd, setShowAdd] = useState(false);
+  const blank = { name: "", crop: "Corn", emoji: "🌽", area_acres: 80, growth_stage: "Vegetative", soil_moisture: 35, health: 80 };
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState(null); // field id when editing
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: "", crop: "Corn", emoji: "🌽", area_acres: 80, growth_stage: "Vegetative", soil_moisture: 35, health: 80 });
+  const [form, setForm] = useState(blank);
+  const [activity, setActivity] = useState([]);
 
-  const addField = async (e) => {
+  const loadActivity = useCallback(() => {
+    api.get("/farm/activity").then((r) => setActivity(r.data)).catch(() => {});
+  }, []);
+  useEffect(() => { loadActivity(); }, [loadActivity, fields.length]);
+
+  const openAdd = () => { setEditing(null); setForm(blank); setShowModal(true); };
+  const openEdit = (f) => {
+    setEditing(f.id);
+    setForm({ name: f.name, crop: f.crop, emoji: f.emoji, area_acres: f.area_acres, growth_stage: f.growth_stage, soil_moisture: f.soil_moisture, health: f.health });
+    setShowModal(true);
+  };
+
+  const saveField = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post("/farm/fields", { ...form, area_acres: Number(form.area_acres) });
+      const payload = { ...form, area_acres: Number(form.area_acres) };
+      if (editing) {
+        await api.put(`/farm/fields/${editing}`, payload);
+        toast.success(`${form.name} updated`);
+      } else {
+        await api.post("/farm/fields", payload);
+        toast.success("Field added to your farm 🌾");
+      }
       await reload();
-      setShowAdd(false);
-      setForm({ name: "", crop: "Corn", emoji: "🌽", area_acres: 80, growth_stage: "Vegetative", soil_moisture: 35, health: 80 });
-      toast.success("Field added to your farm 🌾");
+      loadActivity();
+      setShowModal(false);
+      setForm(blank);
+      setEditing(null);
     } catch {
-      toast.error("Couldn't add the field.");
+      toast.error(editing ? "Couldn't update the field." : "Couldn't add the field.");
     } finally {
       setSaving(false);
     }
@@ -194,6 +222,7 @@ function Overview({ fields, reload }) {
     try {
       await api.delete(`/farm/fields/${f.id}`);
       await reload();
+      loadActivity();
       toast.success(`${f.name} removed`);
     } catch {
       toast.error("Couldn't remove the field.");
@@ -202,13 +231,15 @@ function Overview({ fields, reload }) {
 
   return (
     <div data-testid="farm-overview" className="space-y-6">
+      <FarmBriefing />
+
       <div className="flex items-center justify-between">
         <div>
           <h3 className="font-serif text-2xl font-semibold">Your fields</h3>
           <p className="text-sm text-muted-foreground">{fields.length} field{fields.length !== 1 ? "s" : ""} · live, editable &amp; saved to your account</p>
         </div>
         <button
-          onClick={() => setShowAdd(true)}
+          onClick={openAdd}
           data-testid="field-add-btn"
           className="bg-primary text-primary-foreground rounded-full px-5 py-2.5 text-sm font-medium hover:bg-primary/90 transition-all duration-300 flex items-center gap-2"
         >
@@ -255,6 +286,9 @@ function Overview({ fields, reload }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
+                  <button onClick={() => openEdit(f)} data-testid={`field-edit-${i}`} className="text-muted-foreground hover:text-primary transition-colors">
+                    <Pencil className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
                   <button onClick={() => removeField(f)} data-testid={`field-delete-${i}`} className="text-muted-foreground hover:text-destructive transition-colors">
                     <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                   </button>
@@ -286,12 +320,32 @@ function Overview({ fields, reload }) {
         </div>
       )}
 
-      {showAdd && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setShowAdd(false)}>
-          <form onClick={(e) => e.stopPropagation()} onSubmit={addField} data-testid="field-add-modal" className="bg-card w-full max-w-md rounded-t-3xl sm:rounded-3xl p-8 animate-float-up max-h-[92vh] overflow-y-auto">
+      {activity.length > 0 && (
+        <div className="bg-card rounded-2xl border border-border p-6" data-testid="farm-activity">
+          <div className="flex items-center gap-2 mb-4">
+            <History className="h-5 w-5 text-primary" strokeWidth={1.5} />
+            <h3 className="font-serif text-xl font-semibold">Recent activity</h3>
+          </div>
+          <div className="space-y-3">
+            {activity.slice(0, 8).map((a) => (
+              <div key={a.id} className="flex items-start gap-3 text-sm">
+                <span className="mt-1.5 h-2 w-2 rounded-full bg-primary/60 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-foreground/90">{a.message}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(a.created_at).toLocaleString()}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {showModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setShowModal(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={saveField} data-testid="field-add-modal" className="bg-card w-full max-w-md rounded-t-3xl sm:rounded-3xl p-8 animate-float-up max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="font-serif text-2xl font-semibold">Add a field</h2>
-              <button type="button" onClick={() => setShowAdd(false)}><X className="h-5 w-5" /></button>
+              <h2 className="font-serif text-2xl font-semibold">{editing ? "Edit field" : "Add a field"}</h2>
+              <button type="button" onClick={() => setShowModal(false)}><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-4">
               <div className="flex gap-3">
@@ -316,7 +370,7 @@ function Overview({ fields, reload }) {
                 <input type="range" min="20" max="100" value={form.health} onChange={(e) => setForm({ ...form, health: Number(e.target.value) })} className="w-full accent-[#4A6741]" />
               </div>
               <button type="submit" disabled={saving} data-testid="field-form-submit" className="w-full bg-primary text-primary-foreground rounded-full py-3 font-medium hover:bg-primary/90 transition-all flex items-center justify-center gap-2 disabled:opacity-60">
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />} Add field
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />} {editing ? "Save changes" : "Add field"}
               </button>
             </div>
           </form>
@@ -343,6 +397,11 @@ function Irrigation({ fields }) {
   const [question, setQuestion] = useState("");
   const [advice, setAdvice] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [wx, setWx] = useState(null);
+
+  useEffect(() => {
+    api.get("/weather").then((r) => setWx(r.data)).catch(() => {});
+  }, []);
 
   const irrigate = async (field) => {
     setBusy(field.id);
@@ -361,8 +420,9 @@ function Irrigation({ fields }) {
     if (!question.trim()) return;
     setThinking(true);
     setAdvice("");
+    const wxCtx = wx ? ` Local weather: ${wx.temp_f}°F, ${wx.condition}, ${wx.rain_chance}% rain chance today at ${wx.location}.` : "";
     try {
-      const res = await api.post("/ai/farm-advisor", { question, field_context: "Corn, soybeans, wheat and apple orchard with variable soil moisture" });
+      const res = await api.post("/ai/farm-advisor", { question, field_context: `Corn, soybeans, wheat and apple orchard with variable soil moisture.${wxCtx}` });
       setAdvice(res.data.reply);
     } catch {
       toast.error("Advisor unavailable.");
@@ -371,8 +431,50 @@ function Irrigation({ fields }) {
     }
   };
 
+  const wxIcon = { sun: Sun, cloud: Cloud, "cloud-rain": CloudRain };
+
   return (
-    <div className="grid lg:grid-cols-2 gap-6" data-testid="farm-irrigation">
+    <div className="space-y-6" data-testid="farm-irrigation">
+      {wx && (
+        <div className="bg-card rounded-2xl border border-border p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3">
+              <CloudRain className="h-5 w-5 text-primary" strokeWidth={1.5} />
+              <div>
+                <h3 className="font-serif text-lg font-semibold leading-tight">Weather-driven irrigation</h3>
+                <p className="text-xs text-muted-foreground flex items-center gap-2">
+                  {wx.location} · {wx.temp_f}°F {wx.condition}
+                  {wx.source === "live" && <span className="rounded-full bg-chart-1/15 text-chart-1 px-2 py-0.5 font-medium">Live</span>}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1.5"><Thermometer className="h-4 w-4" strokeWidth={1.5} />{wx.temp_f}°F</span>
+              <span className="flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} />{wx.humidity}%</span>
+              <span className="flex items-center gap-1.5"><Wind className="h-4 w-4" strokeWidth={1.5} />{wx.wind_mph} mph</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-2 mb-4">
+            {wx.forecast.map((d, i) => {
+              const Icon = wxIcon[d.icon] || Sun;
+              return (
+                <div key={i} className="bg-muted/40 rounded-xl py-2.5 text-center">
+                  <p className="text-xs text-muted-foreground">{d.day}</p>
+                  <Icon className="h-4 w-4 mx-auto my-1 text-primary" strokeWidth={1.5} />
+                  <p className="text-xs font-medium">{d.high}°/{d.low}°</p>
+                  <p className="text-[11px] text-accent">{d.rain}%</p>
+                </div>
+              );
+            })}
+          </div>
+          <div className="bg-primary/5 rounded-xl p-3 flex items-start gap-2">
+            <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
+            <p className="text-sm text-foreground/80">{wx.watering_tip}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-2 gap-6">
       <div className="space-y-4">
         {fields.map((f) => {
           const m = moisture[f.id];
@@ -433,6 +535,7 @@ function Irrigation({ fields }) {
             <p>Try: "Best cover crop after soybeans?"</p>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

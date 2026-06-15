@@ -18,6 +18,7 @@ from email.message import EmailMessage
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Annotated, Any
 
+import httpx
 import bcrypt
 import jwt
 from bson import ObjectId
@@ -532,24 +533,119 @@ async def list_stores(supply: str = "All"):
     return STORES
 
 
+_WEATHER_FALLBACK = {
+    "location": "Fresno, CA",
+    "temp_f": 78,
+    "condition": "Partly Cloudy",
+    "humidity": 54,
+    "wind_mph": 8,
+    "rain_chance": 15,
+    "forecast": [
+        {"day": "Mon", "high": 80, "low": 61, "rain": 10, "icon": "sun"},
+        {"day": "Tue", "high": 77, "low": 60, "rain": 40, "icon": "cloud-rain"},
+        {"day": "Wed", "high": 74, "low": 58, "rain": 70, "icon": "cloud-rain"},
+        {"day": "Thu", "high": 79, "low": 60, "rain": 20, "icon": "cloud"},
+        {"day": "Fri", "high": 82, "low": 63, "rain": 5, "icon": "sun"},
+    ],
+    "watering_tip": "Rain is likely midweek — hold off on watering the evening before to avoid overwatering and save water.",
+    "source": "estimated",
+}
+
+_WEATHER_CACHE: dict = {"data": None, "ts": None}
+
+
+def _wmo_icon(code: int) -> str:
+    if code in (0, 1):
+        return "sun"
+    if code in (2, 3, 45, 48):
+        return "cloud"
+    return "cloud-rain"
+
+
+def _wmo_condition(code: int) -> str:
+    if code == 0:
+        return "Clear"
+    if code in (1, 2):
+        return "Partly Cloudy"
+    if code == 3:
+        return "Overcast"
+    if code in (45, 48):
+        return "Fog"
+    if code in (51, 53, 55, 56, 57):
+        return "Drizzle"
+    if code in (61, 63, 65, 66, 67, 80, 81, 82):
+        return "Rain"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "Snow"
+    if code in (95, 96, 99):
+        return "Thunderstorm"
+    return "Mixed"
+
+
+async def fetch_weather(lat: float = 36.7378, lon: float = -119.7871, location: str = "Fresno, CA") -> dict:
+    """Real 7-day forecast from Open-Meteo (free, no key). Cached 20 min, falls back to estimate."""
+    now = datetime.now(timezone.utc)
+    cache = _WEATHER_CACHE
+    if cache["data"] and cache["ts"] and (now - cache["ts"]).total_seconds() < 1200:
+        return cache["data"]
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": lat,
+                    "longitude": lon,
+                    "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation_probability,weather_code",
+                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+                    "timezone": "auto",
+                    "temperature_unit": "fahrenheit",
+                    "wind_speed_unit": "mph",
+                    "forecast_days": 7,
+                },
+            )
+            r.raise_for_status()
+            j = r.json()
+        cur = j["current"]
+        daily = j["daily"]
+        days = []
+        for i, date_str in enumerate(daily["time"][:7]):
+            d = datetime.fromisoformat(date_str)
+            days.append({
+                "day": d.strftime("%a"),
+                "high": round(daily["temperature_2m_max"][i]),
+                "low": round(daily["temperature_2m_min"][i]),
+                "rain": round(daily["precipitation_probability_max"][i] or 0),
+                "icon": _wmo_icon(daily["weather_code"][i]),
+            })
+        rain_days = [dd for dd in days[:4] if dd["rain"] >= 50]
+        if rain_days:
+            tip = f"Rain likely {rain_days[0]['day']} ({rain_days[0]['rain']}% chance) — hold irrigation the day before to save water and avoid runoff."
+        elif round(cur.get("relative_humidity_2m") or 0) < 35 and round(cur["temperature_2m"]) > 85:
+            tip = "Hot and dry with no rain in sight — irrigate in the early morning to cut evaporation losses."
+        else:
+            tip = "No significant rain expected — keep to your normal smart-irrigation schedule."
+        data = {
+            "location": location,
+            "temp_f": round(cur["temperature_2m"]),
+            "condition": _wmo_condition(cur["weather_code"]),
+            "humidity": round(cur.get("relative_humidity_2m") or 0),
+            "wind_mph": round(cur.get("wind_speed_10m") or 0),
+            "rain_chance": round(cur.get("precipitation_probability") or 0),
+            "forecast": days,
+            "watering_tip": tip,
+            "source": "live",
+        }
+        cache["data"] = data
+        cache["ts"] = now
+        return data
+    except Exception:  # noqa: BLE001
+        logger.warning("Weather fetch failed, using fallback")
+        return _WEATHER_FALLBACK
+
+
 @api_router.get("/weather")
 async def weather():
-    return {
-        "location": "Riverside, CA",
-        "temp_f": 78,
-        "condition": "Partly Cloudy",
-        "humidity": 54,
-        "wind_mph": 8,
-        "rain_chance": 15,
-        "forecast": [
-            {"day": "Mon", "high": 80, "low": 61, "rain": 10, "icon": "sun"},
-            {"day": "Tue", "high": 77, "low": 60, "rain": 40, "icon": "cloud-rain"},
-            {"day": "Wed", "high": 74, "low": 58, "rain": 70, "icon": "cloud-rain"},
-            {"day": "Thu", "high": 79, "low": 60, "rain": 20, "icon": "cloud"},
-            {"day": "Fri", "high": 82, "low": 63, "rain": 5, "icon": "sun"},
-        ],
-        "watering_tip": "Rain is likely Wednesday — hold off on watering Tuesday evening to avoid overwatering and save water.",
-    }
+    return await fetch_weather()
 
 
 # ---------------------------------------------------------------------------
@@ -899,6 +995,7 @@ async def create_farm_field(payload: FieldInput, user: dict = Depends(get_curren
     doc["id"] = str(res.inserted_id)
     doc.pop("user_id", None)
     doc.pop("_id", None)
+    await log_activity(user["id"], "field_added", f"Added {payload.name} ({payload.crop}, {doc['area_acres']} acres)", payload.name)
     return doc
 
 
@@ -916,14 +1013,18 @@ async def update_farm_field(field_id: str, payload: FieldUpdate, user: dict = De
     await db.farm_fields.update_one({"_id": ObjectId(field_id)}, {"$set": field})
     field["id"] = field_id
     field.pop("user_id", None)
+    await log_activity(user["id"], "field_updated", f"Updated {field['name']}", field["name"])
     return field
 
 
 @api_router.delete("/farm/fields/{field_id}")
 async def delete_farm_field(field_id: str, user: dict = Depends(get_current_user)):
+    field = await db.farm_fields.find_one({"_id": ObjectId(field_id), "user_id": user["id"]})
     res = await db.farm_fields.delete_one({"_id": ObjectId(field_id), "user_id": user["id"]})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Field not found")
+    if field:
+        await log_activity(user["id"], "field_removed", f"Removed {field['name']}", field["name"])
     return {"ok": True}
 
 
@@ -976,6 +1077,7 @@ async def irrigate(payload: IrrigateInput, user: dict = Depends(get_current_user
         {"_id": ObjectId(payload.field_id)},
         {"$set": {"soil_moisture": new_moisture, "status": status, "ai_note": note, "last_irrigated": "just now"}},
     )
+    await log_activity(user["id"], "irrigated", f"Irrigated {field['name']} · {gallons:,} gal · moisture {field['soil_moisture']}%→{new_moisture}%", field["name"])
     return {
         "field_id": payload.field_id,
         "new_soil_moisture": new_moisture,
@@ -1046,13 +1148,156 @@ async def simulate(payload: SimInput, user: dict = Depends(get_current_user)):
     }
 
 
+# ---------------------------------------------------------------------------
+# Farm activity log, tasks & AI briefing
+# ---------------------------------------------------------------------------
+async def log_activity(user_id: str, kind: str, message: str, field: str = ""):
+    await db.farm_activity.insert_one({
+        "user_id": user_id,
+        "kind": kind,
+        "message": message,
+        "field": field,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+
+
+@api_router.get("/farm/activity")
+async def farm_activity(user: dict = Depends(get_current_user)):
+    docs = await db.farm_activity.find({"user_id": user["id"]}).sort("created_at", -1).limit(25).to_list(25)
+    for d in docs:
+        d["id"] = str(d.pop("_id"))
+        d.pop("user_id", None)
+    return docs
+
+
+class TaskInput(BaseModel):
+    title: str
+    field: str = ""
+    priority: str = "Medium"  # High | Medium | Low
+
+
+class TaskUpdate(BaseModel):
+    done: Optional[bool] = None
+    title: Optional[str] = None
+    priority: Optional[str] = None
+
+
+@api_router.get("/farm/tasks")
+async def list_tasks(user: dict = Depends(get_current_user)):
+    docs = await db.farm_tasks.find({"user_id": user["id"]}).sort("created_at", -1).to_list(200)
+    out = []
+    for d in docs:
+        d["id"] = str(d.pop("_id"))
+        d.pop("user_id", None)
+        out.append(d)
+    out.sort(key=lambda t: (t.get("done", False), {"High": 0, "Medium": 1, "Low": 2}.get(t.get("priority"), 1)))
+    return out
+
+
+@api_router.post("/farm/tasks")
+async def create_task(payload: TaskInput, user: dict = Depends(get_current_user)):
+    doc = {
+        "user_id": user["id"],
+        "title": payload.title.strip(),
+        "field": payload.field,
+        "priority": payload.priority,
+        "done": False,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    res = await db.farm_tasks.insert_one(doc)
+    doc["id"] = str(res.inserted_id)
+    doc.pop("_id", None)
+    doc.pop("user_id", None)
+    return doc
+
+
+@api_router.put("/farm/tasks/{task_id}")
+async def update_task(task_id: str, payload: TaskUpdate, user: dict = Depends(get_current_user)):
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    res = await db.farm_tasks.update_one({"_id": ObjectId(task_id), "user_id": user["id"]}, {"$set": updates})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"ok": True, **updates}
+
+
+@api_router.delete("/farm/tasks/{task_id}")
+async def delete_task(task_id: str, user: dict = Depends(get_current_user)):
+    res = await db.farm_tasks.delete_one({"_id": ObjectId(task_id), "user_id": user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"ok": True}
+
+
+@api_router.post("/farm/tasks/suggest")
+async def suggest_tasks(user: dict = Depends(get_current_user)):
+    """Create field-aware agronomy tasks from current field conditions + weather (rule-based)."""
+    fields = await _list_fields(user["id"])
+    wx = await fetch_weather()
+    rain_soon = any(d["rain"] >= 50 for d in wx.get("forecast", [])[:3])
+    existing = {t["title"] async for t in db.farm_tasks.find({"user_id": user["id"], "done": False})}
+    created = []
+    for f in fields:
+        title = None
+        priority = "Medium"
+        if f["status"] == "Needs Water" and not rain_soon:
+            title = f"Irrigate {f['name']} — soil moisture at {f['soil_moisture']}%"
+            priority = "High"
+        elif f["status"] == "Needs Water" and rain_soon:
+            title = f"Hold irrigation on {f['name']} — rain expected within 3 days"
+            priority = "Medium"
+        elif f["status"] == "Alert":
+            title = f"Scout {f['name']} for pests / nutrient deficiency (health {f['health']}%)"
+            priority = "High"
+        elif f["soil_moisture"] > 55:
+            title = f"Check drainage on {f['name']} — soil saturated at {f['soil_moisture']}%"
+            priority = "Medium"
+        if title and title not in existing:
+            doc = {
+                "user_id": user["id"], "title": title, "field": f["name"],
+                "priority": priority, "done": False,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            res = await db.farm_tasks.insert_one(doc)
+            doc["id"] = str(res.inserted_id)
+            doc.pop("_id", None)
+            doc.pop("user_id", None)
+            created.append(doc)
+            existing.add(title)
+    return {"created": created, "count": len(created)}
+
+
+FARM_BRIEFING_SYSTEM = (
+    "You are AGROPal's farm operations AI. Given real field telemetry and the local weather forecast, "
+    "write a short, sharp daily briefing for the grower. Structure it as: a one-line summary, then 3-5 "
+    "prioritized action bullets (most urgent first), then a one-line opportunity or market/timing note. "
+    "Be specific, reference field names and numbers, and keep it under 150 words. Plain text, no markdown headers."
+)
+
+
+@api_router.post("/farm/briefing")
+async def farm_briefing(user: dict = Depends(get_current_user)):
+    fields = await _list_fields(user["id"])
+    wx = await fetch_weather()
+    field_lines = "\n".join(
+        f"- {f['name']}: {f['crop']}, {f['area_acres']} acres, {f['growth_stage']} stage, "
+        f"health {f['health']}%, soil moisture {f['soil_moisture']}%, status {f['status']}"
+        for f in fields
+    ) or "- No fields yet."
+    fc = ", ".join(f"{d['day']} {d['high']}/{d['low']}°F {d['rain']}% rain" for d in wx.get("forecast", [])[:4])
+    prompt = (
+        f"Weather at {wx['location']}: now {wx['temp_f']}°F, {wx['condition']}, humidity {wx['humidity']}%, "
+        f"rain chance {wx['rain_chance']}%. Forecast: {fc}.\n\nFields:\n{field_lines}\n\n"
+        "Write today's farm briefing."
+    )
+    reply = await call_ai_text(FARM_BRIEFING_SYSTEM, prompt, f"briefing-{user['id']}-{secrets.token_hex(3)}")
+    return {"briefing": reply, "weather": wx, "generated_at": datetime.now(timezone.utc).isoformat()}
+
+
 @api_router.get("/")
 async def root():
     return {"message": "AGROPal API is growing 🌱"}
-
-
-# ---------------------------------------------------------------------------
-# App wiring
 # ---------------------------------------------------------------------------
 app.include_router(api_router)
 
