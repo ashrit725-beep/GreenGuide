@@ -1,0 +1,48 @@
+# AGROPal — Product Requirements Document
+
+## Original Problem Statement
+Build a polished AI-powered garden + agriculture copilot (originally "FloraAI"/"AGROPal"). Help people
+and farmers identify plants, diagnose problems, find nutrients, manage water/soil, and grow more with
+less. User chose the name **AGROPal**, AI via **Gemini 3.1 Pro** (vision + chat), AI photo analysis,
+email+password auth. Second request: elevate into a serious agriculture platform — make it useful for
+farmers and large corporations, add a 4-slide demo slideshow, and a satellite/offline simulation.
+
+## Architecture
+- **Backend**: FastAPI + MongoDB (Motor). JWT Bearer auth (bcrypt). AI via emergentintegrations
+  (LlmChat, provider=gemini, model=gemini-3.1-pro-preview) using EMERGENT_LLM_KEY.
+- **Frontend**: React 19 + React Router + Tailwind (custom earthy theme: Cormorant Garamond / Outfit /
+  Caveat fonts), Recharts, lucide-react, sonner. Bearer token in localStorage ('agropal_token').
+- Auth: /api/auth/register|login|me. Demo: demo@agropal.com / demo1234.
+
+## User Personas
+1. Home & market gardeners — plant ID, doctor, reminders, store finder.
+2. Family & co-op farms — field irrigation, soil health, market timing.
+3. Enterprise / agribusiness — multi-field satellite monitoring, yield forecasting at scale.
+
+## Implemented (June 2026)
+- **Landing page** — hero, 8 feature cards, **4-slide demo slideshow**, mission band, problem/impact
+  sections, audience segments, CTA.
+- **Auth** — JWT register/login, protected routes, demo seed account.
+- **Plant Scanner** — photo upload → Gemini vision → name/health/issue/next-steps; add-to-garden.
+- **Plant Encyclopedia** — 12 plants, search + season filter, detail modal with full care data + seasonal tags.
+- **AI Plant Doctor** — symptoms/photo → diagnosis, severity, causes, fix plan, prevention, products.
+- **Nutrition Advisor** — fertilizer/NPK/compost/amendments/organic/where-to-buy.
+- **My Garden** — CRUD, growth stage, health score, watering, notes, weather-aware watering strip.
+- **Local Store Finder** — 6 demo stores with supply filters.
+- **Impact Dashboard** — water saved / food grown / compost / fertilizer charts (Recharts).
+- **Ask My Plant / AGROPal Copilot** — floating AI chat (garden + farm).
+- **Farm OS Command Center** — 4 tabs: Fields overview (NDVI/moisture/yield/AI notes), Smart Irrigation
+  (sensor gauges + irrigate action + AI agronomy advisor), **Satellite & Offline** (online/offline toggle,
+  animated satellite sync with data packets, offline edge-AI recommendations), Market intelligence
+  (prices, trends, demand, buyer matching). Plus audience segments + expected-impact table.
+
+## Status
+- Backend: 22/22 automated tests pass. Frontend: all e2e flows pass (iteration_2.json). No open bugs.
+
+## Backlog / Next Action Items
+- P1: Persist farm fields per-user in MongoDB (currently demo data); add field create/edit.
+- P1: Care reminders / notifications & growth timeline history for My Garden.
+- P2: Real geolocation + maps for Store Finder; real weather API integration.
+- P2: Stream chat responses (SSE) for the copilot and farm advisor.
+- P2: Split server.py into routers; migrate to FastAPI lifespan handlers; tighten CORS for prod.
+- P3: Enterprise multi-farm/org accounts & role-based access; equipment-sharing community network.
