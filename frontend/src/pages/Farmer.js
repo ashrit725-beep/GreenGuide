@@ -1,137 +1,498 @@
+import { useEffect, useState } from "react";
 import {
-  Tractor, Droplets, Sprout, CloudRain, Satellite, Users, TrendingUp, WifiOff,
-  CheckCircle2, ArrowUpRight,
+  Tractor, Droplets, Sprout, Satellite, TrendingUp, TrendingDown, Loader2, Wifi, WifiOff,
+  CheckCircle2, AlertTriangle, Activity, Leaf, Gauge, CloudRain, RadioTower, Send, Building2,
+  Home, Users, ArrowUpRight, Sparkles,
 } from "lucide-react";
+import { LineChart, Line, ResponsiveContainer } from "recharts";
+import { toast } from "sonner";
+import api from "../lib/api";
 import { PageHeader } from "../components/ui-bits";
 
-const solutions = [
-  {
-    icon: Droplets, title: "Smart Water Management",
-    features: ["Soil moisture sensing", "AI irrigation guidance", "Automated schedules", "Consumption analytics"],
-    outcome: "Up to 40% less water used",
-  },
-  {
-    icon: Sprout, title: "Soil Health & Regenerative Ag",
-    features: ["Nutrient monitoring", "Organic fertilizer plans", "Compost tracking", "Crop rotation planning"],
-    outcome: "Reduced chemical dependency",
-  },
-  {
-    icon: CloudRain, title: "AI Weather Intelligence",
-    features: ["Hyperlocal forecasting", "Frost & drought alerts", "Pest risk prediction", "Seasonal planning"],
-    outcome: "Fewer crop losses",
-  },
-  {
-    icon: Satellite, title: "Precision Agriculture",
-    features: ["Drone & satellite imagery", "Crop health analytics", "AI disease detection", "Early problem ID"],
-    outcome: "Higher yields, less pesticide",
-  },
-  {
-    icon: TrendingUp, title: "Farm-to-Market Intelligence",
-    features: ["Local demand forecasting", "Price trend analysis", "Buyer matching", "Harvest planning"],
-    outcome: "Higher profitability, less waste",
-  },
-  {
-    icon: Users, title: "Farmer Community Network",
-    features: ["Knowledge sharing", "Equipment marketplace", "Training resources", "Local collaboration"],
-    outcome: "Stronger communities",
-  },
+const TABS = [
+  { id: "overview", label: "Fields", icon: Activity },
+  { id: "irrigation", label: "Smart Irrigation", icon: Droplets },
+  { id: "connectivity", label: "Satellite & Offline", icon: Satellite },
+  { id: "market", label: "Market", icon: TrendingUp },
+];
+
+const statusStyle = {
+  Optimal: "bg-chart-1/15 text-chart-1",
+  "Needs Water": "bg-accent/20 text-accent",
+  Alert: "bg-destructive/15 text-destructive",
+};
+
+const segments = [
+  { icon: Home, title: "Home & Market Gardeners", desc: "Plant ID, doctor, reminders and store finder for thriving backyard plots." },
+  { icon: Users, title: "Family & Co-op Farms", desc: "Field-level irrigation, soil health and market timing that pays for itself." },
+  { icon: Building2, title: "Enterprise & Agribusiness", desc: "Multi-field satellite monitoring, yield forecasting and supply analytics at scale." },
 ];
 
 const impactTable = [
-  { area: "Water Conservation", value: "30–40% Reduction" },
-  { area: "Soil Health Improvement", value: "25–35% Increase" },
-  { area: "Crop Yield Improvement", value: "15–25% Increase" },
-  { area: "Labor Cost Reduction", value: "20–35% Reduction" },
-  { area: "Food Waste Reduction", value: "25–40% Reduction" },
-  { area: "Chemical Fertilizer Usage", value: "Up to 50% Reduction" },
-  { area: "Farmer Profitability", value: "15–30% Increase" },
-  { area: "Community Participation", value: "3x Increase" },
+  { area: "Water Conservation", value: "30–40%" },
+  { area: "Soil Health Improvement", value: "25–35%" },
+  { area: "Crop Yield Improvement", value: "15–25%" },
+  { area: "Labor Cost Reduction", value: "20–35%" },
+  { area: "Food Waste Reduction", value: "25–40%" },
+  { area: "Chemical Fertilizer", value: "Up to 50% less" },
+  { area: "Farmer Profitability", value: "15–30%" },
+  { area: "Community Participation", value: "3x" },
 ];
 
 export default function Farmer() {
+  const [tab, setTab] = useState("overview");
+  const [data, setData] = useState(null);
+  const [market, setMarket] = useState([]);
+
+  useEffect(() => {
+    api.get("/farm/overview").then((r) => setData(r.data));
+    api.get("/farm/market").then((r) => setMarket(r.data));
+  }, []);
+
   return (
     <div>
       <PageHeader
-        eyebrow="AGROPal for Farms"
+        eyebrow="Farm OS · Command Center"
         icon={Tractor}
-        title="From backyard beds to working fields."
-        subtitle="The same intelligence that cares for your houseplants scales to a connected agriculture ecosystem — precision farming, weather intelligence, market connectivity and community."
+        title="One platform, from backyard beds to thousand-acre operations."
+        subtitle="Precision irrigation, satellite crop monitoring, AI agronomy and live market intelligence — built to work even when the internet doesn't."
       />
 
-      {/* Hero banner */}
-      <div className="relative rounded-3xl overflow-hidden mb-10 h-64 sm:h-80">
+      {/* Hero banner + KPIs */}
+      <div className="relative rounded-3xl overflow-hidden mb-8 h-56 sm:h-72">
         <img
           src="https://images.unsplash.com/photo-1673538064388-21d1aaaf6594?crop=entropy&cs=srgb&fm=jpg&q=85&w=2000"
           alt="Farmer in a field"
           className="w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#2C332A]/85 to-transparent" />
-        <div className="absolute inset-0 flex items-center px-8 sm:px-14">
-          <div className="max-w-lg text-white">
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold leading-tight">Grow more with less.</h2>
-            <p className="mt-3 text-white/85">Less water, less waste, less cost — and a greater impact on local food ecosystems.</p>
-          </div>
+        <div className="absolute inset-0 bg-gradient-to-r from-[#2C332A]/90 via-[#2C332A]/55 to-transparent" />
+        <div className="absolute inset-0 flex flex-col justify-center px-8 sm:px-12 text-white">
+          <p className="font-script text-2xl text-accent">{data?.farm_name || "Green Valley Farms"}</p>
+          <h2 className="font-serif text-3xl sm:text-4xl font-semibold leading-tight mt-1">Grow more with less.</h2>
+          {data && (
+            <div className="flex flex-wrap gap-6 mt-5">
+              <Kpi label="Acres" value={data.kpis.total_acres} />
+              <Kpi label="Crop Health" value={`${data.kpis.avg_health}%`} />
+              <Kpi label="Yield Forecast" value={`${data.kpis.yield_forecast_tons}t`} />
+              <Kpi label="Water Saved" value={`${data.kpis.water_saved_pct}%`} />
+              <Kpi label="Alerts" value={data.kpis.active_alerts} highlight={data.kpis.active_alerts > 0} />
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Solutions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-        {solutions.map((s, i) => (
-          <div
-            key={s.title}
-            data-testid={`farmer-solution-${i}`}
-            style={{ animationDelay: `${i * 50}ms` }}
-            className="bg-card rounded-2xl border border-border p-7 hover:-translate-y-1 hover:shadow-lg transition-all duration-300 animate-float-up"
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 mb-8">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            data-testid={`farm-tab-${t.id}`}
+            className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm border transition-all duration-300 ${
+              tab === t.id ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted"
+            }`}
           >
-            <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-5">
-              <s.icon className="h-6 w-6" strokeWidth={1.5} />
-            </div>
-            <h3 className="font-serif text-xl font-semibold mb-3">{s.title}</h3>
-            <ul className="space-y-2 mb-5">
-              {s.features.map((f) => (
-                <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-chart-1 mt-0.5 shrink-0" strokeWidth={1.5} /> {f}
-                </li>
-              ))}
-            </ul>
-            <div className="flex items-center gap-2 text-sm font-medium text-accent">
-              <ArrowUpRight className="h-4 w-4" strokeWidth={2} /> {s.outcome}
-            </div>
-          </div>
+            <t.icon className="h-4 w-4" strokeWidth={1.5} /> {t.label}
+          </button>
         ))}
       </div>
 
-      {/* Offline band */}
-      <div className="bg-primary text-primary-foreground rounded-3xl p-8 sm:p-12 mb-12 grain relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center gap-6">
-          <div className="h-16 w-16 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
-            <WifiOff className="h-8 w-8 text-accent" strokeWidth={1.5} />
-          </div>
-          <div>
-            <h3 className="font-serif text-2xl sm:text-3xl font-semibold">Offline-first, always reliable.</h3>
-            <p className="mt-2 text-primary-foreground/80 max-w-2xl">
-              Edge computing and local AI keep recommendations flowing even when connectivity drops — then sync
-              automatically when you're back online. Built for the realities of rural farming.
-            </p>
-          </div>
+      {!data ? (
+        <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : (
+        <>
+          {tab === "overview" && <Overview fields={data.fields} />}
+          {tab === "irrigation" && <Irrigation fields={data.fields} />}
+          {tab === "connectivity" && <Connectivity />}
+          {tab === "market" && <Market market={market} />}
+        </>
+      )}
+
+      {/* Built for everyone */}
+      <div className="mt-16">
+        <span className="text-xs tracking-[0.2em] uppercase font-bold text-accent">For everyone who grows</span>
+        <h2 className="font-serif text-3xl font-semibold mt-2 mb-6">One ecosystem, every scale.</h2>
+        <div className="grid md:grid-cols-3 gap-6">
+          {segments.map((s) => (
+            <div key={s.title} className="bg-card rounded-2xl border border-border p-7 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
+              <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <s.icon className="h-6 w-6" strokeWidth={1.5} />
+              </div>
+              <h3 className="font-serif text-xl font-semibold mb-2">{s.title}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* Impact table */}
-      <div className="bg-card rounded-3xl border border-border overflow-hidden">
+      <div className="mt-12 bg-card rounded-3xl border border-border overflow-hidden">
         <div className="p-8 border-b border-border">
           <span className="text-xs tracking-[0.2em] uppercase font-bold text-accent">Expected Impact</span>
           <h3 className="font-serif text-2xl sm:text-3xl font-semibold mt-2">Measurable outcomes for growers.</h3>
         </div>
-        <div className="divide-y divide-border">
+        <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 divide-border">
           {impactTable.map((r, i) => (
-            <div key={r.area} data-testid={`farmer-impact-${i}`} className="flex items-center justify-between px-8 py-5 hover:bg-muted/40 transition-colors">
+            <div key={r.area} className={`flex items-center justify-between px-8 py-5 hover:bg-muted/40 transition-colors ${i % 2 === 0 ? "sm:border-r border-border" : ""} border-b border-border`}>
               <span className="font-medium">{r.area}</span>
               <span className="font-serif text-xl font-semibold text-primary">{r.value}</span>
             </div>
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Kpi({ label, value, highlight }) {
+  return (
+    <div>
+      <div className={`font-serif text-2xl sm:text-3xl font-semibold ${highlight ? "text-accent" : ""}`}>{value}</div>
+      <p className="text-xs text-white/70 uppercase tracking-wider">{label}</p>
+    </div>
+  );
+}
+
+/* ---------------- Overview ---------------- */
+function Overview({ fields }) {
+  const moistureColor = (m) => (m >= 30 ? "bg-chart-1" : m >= 22 ? "bg-accent" : "bg-destructive");
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" data-testid="farm-overview">
+      {fields.map((f, i) => (
+        <div key={f.id} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">{f.emoji}</span>
+              <div>
+                <h3 className="font-serif text-2xl font-semibold">{f.name}</h3>
+                <p className="text-sm text-muted-foreground">{f.crop} · {f.area_acres} acres · {f.growth_stage}</p>
+              </div>
+            </div>
+            <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 mt-5">
+            <Metric icon={Leaf} label="Health" value={`${f.health}%`} />
+            <Metric icon={Satellite} label="NDVI" value={f.ndvi} />
+            <Metric icon={Sprout} label="Yield" value={`${f.yield_forecast_tons}t`} />
+          </div>
+
+          <div className="mt-5">
+            <div className="flex items-center justify-between text-sm mb-1.5">
+              <span className="text-muted-foreground flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} /> Soil moisture</span>
+              <span className="font-medium">{f.soil_moisture}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-muted overflow-hidden">
+              <div className={`h-full rounded-full transition-all duration-500 ${moistureColor(f.soil_moisture)}`} style={{ width: `${f.soil_moisture}%` }} />
+            </div>
+          </div>
+
+          <div className="mt-4 bg-primary/5 rounded-xl p-3 flex items-start gap-2">
+            <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
+            <p className="text-sm text-foreground/80">{f.ai_note}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Metric({ icon: Icon, label, value }) {
+  return (
+    <div className="bg-muted/40 rounded-xl p-3 text-center">
+      <Icon className="h-4 w-4 mx-auto text-primary mb-1" strokeWidth={1.5} />
+      <div className="font-semibold">{value}</div>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  );
+}
+
+/* ---------------- Irrigation ---------------- */
+function Irrigation({ fields }) {
+  const [moisture, setMoisture] = useState(() => Object.fromEntries(fields.map((f) => [f.id, f.soil_moisture])));
+  const [busy, setBusy] = useState(null);
+  const [question, setQuestion] = useState("");
+  const [advice, setAdvice] = useState("");
+  const [thinking, setThinking] = useState(false);
+
+  const irrigate = async (field) => {
+    setBusy(field.id);
+    try {
+      const res = await api.post("/farm/irrigate", { field_id: field.id, inches: 0.8 });
+      setMoisture((m) => ({ ...m, [field.id]: res.data.new_soil_moisture }));
+      toast.success(`${field.name}: ${res.data.water_used_gal.toLocaleString()} gal scheduled precisely where needed.`);
+    } catch {
+      toast.error("Irrigation command failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const askAdvisor = async () => {
+    if (!question.trim()) return;
+    setThinking(true);
+    setAdvice("");
+    try {
+      const res = await api.post("/ai/farm-advisor", { question, field_context: "Corn, soybeans, wheat and apple orchard with variable soil moisture" });
+      setAdvice(res.data.reply);
+    } catch {
+      toast.error("Advisor unavailable.");
+    } finally {
+      setThinking(false);
+    }
+  };
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-6" data-testid="farm-irrigation">
+      <div className="space-y-4">
+        {fields.map((f) => {
+          const m = moisture[f.id];
+          const low = m < 22;
+          return (
+            <div key={f.id} className="bg-card rounded-2xl border border-border p-5">
+              <div className="flex items-center justify-between">
+                <h3 className="font-medium flex items-center gap-2">{f.emoji} {f.name}</h3>
+                <span className={`text-sm font-semibold ${low ? "text-destructive" : "text-chart-1"}`}>{m}% moisture</span>
+              </div>
+              <div className="h-2 rounded-full bg-muted overflow-hidden my-3">
+                <div className={`h-full rounded-full transition-all duration-700 ${low ? "bg-destructive" : m < 30 ? "bg-accent" : "bg-chart-1"}`} style={{ width: `${m}%` }} />
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Gauge className="h-3.5 w-3.5" strokeWidth={1.5} /> Target 30–45% · {f.soil_temp_f}°F soil
+                </span>
+                <button
+                  onClick={() => irrigate(f)}
+                  disabled={busy === f.id}
+                  data-testid={`irrigate-${f.id}`}
+                  className="text-sm bg-primary text-primary-foreground rounded-full px-4 py-1.5 hover:bg-primary/90 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {busy === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Droplets className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                  Irrigate
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="bg-card rounded-2xl border border-border p-6 h-fit">
+        <div className="flex items-center gap-2 mb-1">
+          <Sparkles className="h-5 w-5 text-primary" strokeWidth={1.5} />
+          <h3 className="font-serif text-xl font-semibold">AI Agronomy Advisor</h3>
+        </div>
+        <p className="text-sm text-muted-foreground mb-4">Ask anything about irrigation, soil, pests or harvest timing.</p>
+        <div className="flex gap-2">
+          <input
+            data-testid="farm-advisor-input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && askAdvisor()}
+            placeholder="e.g. How do I reduce nitrogen runoff on the wheat field?"
+            className="flex-1 rounded-xl border border-border bg-card px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          />
+          <button onClick={askAdvisor} disabled={thinking} data-testid="farm-advisor-send" className="bg-primary text-primary-foreground rounded-xl px-4 hover:bg-primary/90 transition-colors disabled:opacity-60">
+            {thinking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" strokeWidth={1.5} />}
+          </button>
+        </div>
+        {advice && (
+          <div className="mt-4 bg-muted/50 rounded-xl p-4 text-sm whitespace-pre-wrap leading-relaxed animate-float-up">{advice}</div>
+        )}
+        {!advice && !thinking && (
+          <div className="mt-4 text-xs text-muted-foreground space-y-1">
+            <p>Try: "When should I harvest the corn?"</p>
+            <p>Try: "Best cover crop after soybeans?"</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Connectivity (satellite + offline) ---------------- */
+function Connectivity() {
+  const [mode, setMode] = useState("online"); // online | offline
+  const [syncing, setSyncing] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [synced, setSynced] = useState(null);
+  const [recs, setRecs] = useState([]);
+
+  useEffect(() => {
+    api.get("/farm/offline-recommendations").then((r) => setRecs(r.data));
+  }, []);
+
+  const runSync = async () => {
+    setSyncing(true);
+    setProgress(0);
+    setSynced(null);
+    const timer = setInterval(() => setProgress((p) => Math.min(95, p + 7)), 120);
+    try {
+      const res = await api.post("/farm/satellite-sync");
+      clearInterval(timer);
+      setProgress(100);
+      setTimeout(() => {
+        setSynced(res.data);
+        setSyncing(false);
+        toast.success("Satellite sync complete — edge AI updated.");
+      }, 400);
+    } catch {
+      clearInterval(timer);
+      setSyncing(false);
+      toast.error("Satellite link failed.");
+    }
+  };
+
+  const priColor = { High: "text-destructive", Medium: "text-accent", Low: "text-chart-1" };
+
+  return (
+    <div data-testid="farm-connectivity" className="space-y-6">
+      {/* Status banner */}
+      <div className={`rounded-2xl p-6 border transition-all duration-500 ${mode === "online" ? "bg-chart-1/10 border-chart-1/30" : "bg-accent/10 border-accent/30"}`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className={`h-14 w-14 rounded-2xl flex items-center justify-center ${mode === "online" ? "bg-chart-1/20 text-chart-1" : "bg-accent/20 text-accent"}`}>
+              {mode === "online" ? <Wifi className="h-7 w-7" strokeWidth={1.5} /> : <WifiOff className="h-7 w-7" strokeWidth={1.5} />}
+            </div>
+            <div>
+              <p className="font-serif text-2xl font-semibold">{mode === "online" ? "Online · Cellular" : "Offline · No cellular signal"}</p>
+              <p className="text-sm text-muted-foreground">
+                {mode === "online"
+                  ? "Connected. Live cloud AI, imagery and market feeds available."
+                  : "Out of coverage. Edge AI keeps running locally — sync the rest over satellite."}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => { setMode(mode === "online" ? "offline" : "online"); setSynced(null); }}
+            data-testid="connectivity-toggle"
+            className="rounded-full border border-border px-5 py-2.5 text-sm hover:bg-card transition-colors"
+          >
+            Simulate {mode === "online" ? "losing signal" : "regaining signal"}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Satellite uplink */}
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <div className="flex items-center gap-2 mb-1">
+            <RadioTower className="h-5 w-5 text-primary" strokeWidth={1.5} />
+            <h3 className="font-serif text-xl font-semibold">Satellite Uplink</h3>
+          </div>
+          <p className="text-sm text-muted-foreground mb-5">
+            When the internet drops, AGROPal connects over a low-earth-orbit satellite link to pull imagery, soil and market data — then syncs your local edge device automatically.
+          </p>
+
+          <div className="relative h-40 rounded-2xl bg-[#2C332A] overflow-hidden flex items-center justify-center mb-5">
+            <div className="absolute inset-0 opacity-30" style={{ backgroundImage: "radial-gradient(circle at 20% 30%, #ffffff22 0%, transparent 40%), radial-gradient(circle at 80% 70%, #C49A6C33 0%, transparent 40%)" }} />
+            <Satellite className={`h-12 w-12 text-accent z-10 ${syncing ? "animate-sway" : ""}`} strokeWidth={1.5} />
+            <Tractor className="absolute bottom-4 left-6 h-8 w-8 text-white/70" strokeWidth={1.5} />
+            {syncing && (
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 h-24 w-px bg-gradient-to-b from-accent to-transparent animate-pulse" />
+            )}
+          </div>
+
+          {syncing && (
+            <div className="mb-4">
+              <div className="flex justify-between text-xs text-muted-foreground mb-1"><span>Receiving packets…</span><span>{progress}%</span></div>
+              <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <div className="h-full bg-accent rounded-full transition-all duration-150" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          )}
+
+          {synced && (
+            <div className="mb-4 space-y-2 animate-float-up" data-testid="satellite-result">
+              <div className="flex items-center gap-2 text-sm text-chart-1 font-medium">
+                <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} /> {synced.total_kb} KB synced via {synced.link} · {synced.latency_ms}ms
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {synced.packets.map((p) => (
+                  <div key={p.label} className="bg-muted/50 rounded-lg px-3 py-2 text-xs flex items-center justify-between">
+                    <span>{p.label}</span><span className="text-muted-foreground">{p.size_kb}KB</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            onClick={runSync}
+            disabled={syncing}
+            data-testid="satellite-sync-btn"
+            className="w-full bg-primary text-primary-foreground rounded-full py-3 font-medium hover:bg-primary/90 transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Satellite className="h-4 w-4" strokeWidth={1.5} />}
+            {syncing ? "Connecting to satellite…" : "Sync over satellite"}
+          </button>
+        </div>
+
+        {/* Offline edge AI */}
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <div className="flex items-center gap-2 mb-1">
+            <Activity className="h-5 w-5 text-primary" strokeWidth={1.5} />
+            <h3 className="font-serif text-xl font-semibold">Edge AI — works offline</h3>
+          </div>
+          <p className="text-sm text-muted-foreground mb-5">
+            These recommendations run on-device from cached models — no internet required. Decisions never stop.
+          </p>
+          <div className="space-y-3">
+            {recs.map((r, i) => (
+              <div key={i} className="bg-muted/40 rounded-xl p-4">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-medium text-sm flex items-center gap-2">
+                    {r.priority === "High" ? <AlertTriangle className="h-4 w-4 text-destructive" strokeWidth={1.5} /> : <CheckCircle2 className="h-4 w-4 text-chart-1" strokeWidth={1.5} />}
+                    {r.field}
+                  </span>
+                  <span className={`text-xs font-semibold ${priColor[r.priority]}`}>{r.priority}</span>
+                </div>
+                <p className="text-sm text-foreground/80">{r.action}</p>
+                <p className="text-xs text-chart-1 mt-1.5 flex items-center gap-1"><ArrowUpRight className="h-3 w-3" /> {r.saves}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Market ---------------- */
+function Market({ market }) {
+  return (
+    <div data-testid="farm-market" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {market.map((m, i) => {
+        const up = m.change_pct >= 0;
+        const demandColor = { High: "bg-chart-1/15 text-chart-1", Medium: "bg-accent/20 text-accent", Low: "bg-muted text-muted-foreground" };
+        return (
+          <div key={m.crop} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-xl font-semibold flex items-center gap-2">{m.emoji} {m.crop}</h3>
+              <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${demandColor[m.demand]}`}>{m.demand} demand</span>
+            </div>
+            <div className="flex items-end justify-between mt-4">
+              <div>
+                <div className="font-serif text-3xl font-semibold">${m.price.toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">per {m.unit}</p>
+              </div>
+              <span className={`flex items-center gap-1 text-sm font-medium ${up ? "text-chart-1" : "text-destructive"}`}>
+                {up ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
+                {up ? "+" : ""}{m.change_pct}%
+              </span>
+            </div>
+            <div className="h-12 mt-3">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={m.trend.map((v, idx) => ({ idx, v }))}>
+                  <Line type="monotone" dataKey="v" stroke={up ? "hsl(103 23% 33%)" : "hsl(0 39% 48%)"} strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-3 pt-3 border-t border-border flex items-center gap-2 text-sm text-muted-foreground">
+              <Building2 className="h-4 w-4" strokeWidth={1.5} /> Top buyer: <span className="text-foreground font-medium">{m.buyer}</span>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -11,7 +11,7 @@ const links = [
   { to: "/app/garden", label: "My Garden", icon: Sprout },
   { to: "/app/stores", label: "Stores", icon: MapPin },
   { to: "/app/impact", label: "Impact", icon: BarChart3 },
-  { to: "/app/farmer", label: "AGROPal Farm", icon: Tractor },
+  { to: "/app/farmer", label: "Farm OS", icon: Tractor },
 ];
 
 export default function Navbar() {

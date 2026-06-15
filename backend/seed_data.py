@@ -305,3 +305,101 @@ STORES = [
         "image": "https://images.unsplash.com/photo-1471193945509-9ad0617afabf?w=600&q=80",
     },
 ]
+
+# ---------------------------------------------------------------------------
+# Farm Command Center demo data (fields, sensors, market, satellite)
+# ---------------------------------------------------------------------------
+FARM_FIELDS = [
+    {
+        "id": "f1",
+        "name": "North Field",
+        "crop": "Corn",
+        "emoji": "🌽",
+        "area_acres": 120,
+        "growth_stage": "Tasseling",
+        "health": 94,
+        "ndvi": 0.82,
+        "soil_moisture": 38,
+        "soil_temp_f": 71,
+        "status": "Optimal",
+        "yield_forecast_tons": 540,
+        "yield_vs_avg_pct": 18,
+        "last_irrigated": "6 hours ago",
+        "ai_note": "Vigorous canopy. Hold irrigation — rain forecast in 48h will meet water demand.",
+    },
+    {
+        "id": "f2",
+        "name": "River Bend",
+        "crop": "Soybeans",
+        "emoji": "🫘",
+        "area_acres": 85,
+        "growth_stage": "Pod Fill",
+        "health": 71,
+        "ndvi": 0.61,
+        "soil_moisture": 19,
+        "soil_temp_f": 78,
+        "status": "Needs Water",
+        "yield_forecast_tons": 210,
+        "yield_vs_avg_pct": 4,
+        "last_irrigated": "3 days ago",
+        "ai_note": "Soil moisture below 22% threshold. Schedule 0.8 inch irrigation tonight to protect pod fill.",
+    },
+    {
+        "id": "f3",
+        "name": "Hilltop Orchard",
+        "crop": "Apples",
+        "emoji": "🍎",
+        "area_acres": 40,
+        "growth_stage": "Fruit Set",
+        "health": 88,
+        "ndvi": 0.76,
+        "soil_moisture": 44,
+        "soil_temp_f": 68,
+        "status": "Optimal",
+        "yield_forecast_tons": 96,
+        "yield_vs_avg_pct": 11,
+        "last_irrigated": "1 day ago",
+        "ai_note": "Healthy fruit set. Monitor for codling moth — pheromone trap counts rising.",
+    },
+    {
+        "id": "f4",
+        "name": "West Quarter",
+        "crop": "Wheat",
+        "emoji": "🌾",
+        "area_acres": 160,
+        "growth_stage": "Grain Fill",
+        "health": 58,
+        "ndvi": 0.49,
+        "soil_moisture": 27,
+        "soil_temp_f": 80,
+        "status": "Alert",
+        "yield_forecast_tons": 384,
+        "yield_vs_avg_pct": -6,
+        "last_irrigated": "2 days ago",
+        "ai_note": "Satellite NDVI shows a stress zone in the SE corner — likely nitrogen deficiency. Tissue-test recommended.",
+    },
+]
+
+MARKET = [
+    {"crop": "Corn", "emoji": "🌽", "price": 6.42, "unit": "bushel", "change_pct": 3.1, "demand": "High", "buyer": "Midwest Grain Co.", "trend": [5.9, 6.0, 6.1, 6.2, 6.3, 6.42]},
+    {"crop": "Soybeans", "emoji": "🫘", "price": 13.85, "unit": "bushel", "change_pct": -1.4, "demand": "Medium", "buyer": "Harvest Exports Ltd.", "trend": [14.2, 14.1, 14.0, 13.9, 13.95, 13.85]},
+    {"crop": "Wheat", "emoji": "🌾", "price": 7.10, "unit": "bushel", "change_pct": 2.2, "demand": "High", "buyer": "Stone Mills Bakery", "trend": [6.7, 6.8, 6.85, 6.95, 7.0, 7.10]},
+    {"crop": "Apples", "emoji": "🍎", "price": 1.28, "unit": "lb", "change_pct": 5.6, "demand": "High", "buyer": "FreshCrate Distribution", "trend": [1.1, 1.15, 1.18, 1.22, 1.24, 1.28]},
+    {"crop": "Tomatoes", "emoji": "🍅", "price": 2.05, "unit": "lb", "change_pct": -0.8, "demand": "Medium", "buyer": "Local Co-op Market", "trend": [2.2, 2.15, 2.1, 2.08, 2.07, 2.05]},
+]
+
+# Pre-computed "edge AI" recommendations available fully offline (no network / LLM needed)
+OFFLINE_RECOMMENDATIONS = [
+    {"field": "River Bend", "priority": "High", "action": "Irrigate 0.8 inch within 24h — soil moisture 19% (below 22% threshold).", "saves": "Prevents ~8% yield loss"},
+    {"field": "West Quarter", "priority": "High", "action": "Spot-apply nitrogen to SE stress zone flagged by last satellite pass.", "saves": "Recovers ~6% yield"},
+    {"field": "North Field", "priority": "Low", "action": "Hold irrigation — incoming rain covers water demand.", "saves": "Saves ~64,000 gal"},
+    {"field": "Hilltop Orchard", "priority": "Medium", "action": "Deploy codling moth traps; scout SE rows for early infestation.", "saves": "Reduces pesticide use"},
+]
+
+SATELLITE_PACKETS = [
+    {"label": "NDVI imagery", "size_kb": 412, "fields": 4},
+    {"label": "Soil moisture grid", "size_kb": 88, "fields": 4},
+    {"label": "Weather nowcast", "size_kb": 36, "fields": 0},
+    {"label": "Pest risk model", "size_kb": 54, "fields": 4},
+    {"label": "Market price feed", "size_kb": 21, "fields": 0},
+]

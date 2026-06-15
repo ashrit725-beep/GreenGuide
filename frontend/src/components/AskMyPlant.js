@@ -38,8 +38,8 @@ export default function AskMyPlant() {
       <button
         onClick={() => setOpen(!open)}
         data-testid="ask-plant-toggle"
-        className="fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 hover:scale-105 transition-all duration-300"
-        aria-label="Ask My Plant"
+        className="fixed bottom-24 right-6 z-[60] h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 hover:scale-105 transition-all duration-300"
+        aria-label="Ask AGROPal"
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" strokeWidth={1.5} />}
       </button>
@@ -47,13 +47,13 @@ export default function AskMyPlant() {
       {open && (
         <div
           data-testid="ask-plant-panel"
-          className="fixed bottom-24 right-6 z-50 w-[92vw] max-w-sm h-[28rem] bg-card rounded-2xl border border-border shadow-2xl flex flex-col overflow-hidden animate-float-up"
+          className="fixed bottom-40 right-6 z-[60] w-[92vw] max-w-sm h-[26rem] bg-card rounded-2xl border border-border shadow-2xl flex flex-col overflow-hidden animate-float-up"
         >
           <div className="flex items-center gap-2 px-4 py-3 bg-primary text-primary-foreground">
             <Leaf className="h-5 w-5" strokeWidth={1.5} />
             <div>
-              <p className="font-serif text-lg leading-none">Ask My Plant</p>
-              <p className="text-xs opacity-80">AI garden copilot</p>
+              <p className="font-serif text-lg leading-none">AGROPal Copilot</p>
+              <p className="text-xs opacity-80">Garden & farm AI assistant</p>
             </div>
           </div>
 

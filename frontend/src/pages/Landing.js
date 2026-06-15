@@ -5,6 +5,7 @@ import {
   Droplets, Sun, Recycle, ArrowRight, Tractor, CloudRain, Users, TrendingUp, Sparkles, Quote,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import DemoSlideshow from "../components/DemoSlideshow";
 
 const features = [
   { icon: ScanLine, title: "AI Plant Scanner", desc: "Snap a photo and instantly identify your plant, its health, and what it needs next." },
@@ -141,6 +142,9 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Demo slideshow */}
+      <DemoSlideshow />
 
       {/* Mission band */}
       <section className="py-20 sm:py-28 bg-primary text-primary-foreground grain relative">

@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, ConfigDict, BeforeValidator, EmailStr
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
-from seed_data import PLANTS, STORES
+from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -484,6 +484,95 @@ async def chat_history(session_id: str, user: dict = Depends(get_current_user)):
         {"user_id": user["id"], "session_id": session_id}
     ).sort("created_at", 1).to_list(200)
     return [{"role": m["role"], "content": m["content"]} for m in msgs]
+
+
+# ---------------------------------------------------------------------------
+# Farm Command Center routes
+# ---------------------------------------------------------------------------
+@api_router.get("/farm/overview")
+async def farm_overview(user: dict = Depends(get_current_user)):
+    fields = FARM_FIELDS
+    total_acres = sum(f["area_acres"] for f in fields)
+    avg_health = round(sum(f["health"] for f in fields) / len(fields))
+    yield_total = sum(f["yield_forecast_tons"] for f in fields)
+    alerts = [f for f in fields if f["status"] in ("Alert", "Needs Water")]
+    return {
+        "farm_name": "Green Valley Farms",
+        "fields": fields,
+        "kpis": {
+            "total_acres": total_acres,
+            "avg_health": avg_health,
+            "yield_forecast_tons": yield_total,
+            "active_alerts": len(alerts),
+            "water_saved_pct": 37,
+            "labor_saved_pct": 28,
+        },
+    }
+
+
+@api_router.get("/farm/market")
+async def farm_market(user: dict = Depends(get_current_user)):
+    return MARKET
+
+
+@api_router.get("/farm/offline-recommendations")
+async def offline_recs(user: dict = Depends(get_current_user)):
+    return OFFLINE_RECOMMENDATIONS
+
+
+@api_router.post("/farm/satellite-sync")
+async def satellite_sync(user: dict = Depends(get_current_user)):
+    """Simulate an offline-first satellite uplink delivering data packets."""
+    total_kb = sum(p["size_kb"] for p in SATELLITE_PACKETS)
+    return {
+        "status": "synced",
+        "link": "LEO satellite uplink",
+        "synced_at": datetime.now(timezone.utc).isoformat(),
+        "latency_ms": 740,
+        "total_kb": total_kb,
+        "packets": SATELLITE_PACKETS,
+        "message": "Edge AI updated with the latest imagery, soil and market data over satellite.",
+    }
+
+
+class IrrigateInput(BaseModel):
+    field_id: str
+    inches: float = 0.8
+
+
+@api_router.post("/farm/irrigate")
+async def irrigate(payload: IrrigateInput, user: dict = Depends(get_current_user)):
+    field = next((f for f in FARM_FIELDS if f["id"] == payload.field_id), None)
+    if not field:
+        raise HTTPException(status_code=404, detail="Field not found")
+    added = int(payload.inches * 18)
+    new_moisture = min(60, field["soil_moisture"] + added)
+    gallons = int(payload.inches * field["area_acres"] * 27154)
+    return {
+        "field_id": payload.field_id,
+        "new_soil_moisture": new_moisture,
+        "water_used_gal": gallons,
+        "message": f"Smart irrigation queued for {field['name']}: {payload.inches}\" precisely where sensors show deficit.",
+    }
+
+
+FARM_ADVISOR_SYSTEM = (
+    "You are AGROPal's farm agronomy advisor for commercial growers. Give precise, practical, "
+    "regenerative-agriculture guidance on irrigation, soil health, crop nutrition, pests, weather risk "
+    "and harvest/market timing. Be concise and actionable. Use plain text with short bullet points."
+)
+
+
+class FarmAdvisorInput(BaseModel):
+    question: str
+    field_context: Optional[str] = ""
+
+
+@api_router.post("/ai/farm-advisor")
+async def farm_advisor(payload: FarmAdvisorInput, user: dict = Depends(get_current_user)):
+    prompt = f"Farm context: {payload.field_context or 'mixed row crops'}.\nQuestion: {payload.question}"
+    reply = await call_ai_text(FARM_ADVISOR_SYSTEM, prompt, f"farm-{user['id']}-{secrets.token_hex(4)}")
+    return {"reply": reply}
 
 
 @api_router.get("/")
