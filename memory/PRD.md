@@ -20,6 +20,16 @@ farmers and large corporations, add a 4-slide demo slideshow, and a satellite/of
 3. Enterprise / agribusiness — multi-field satellite monitoring, yield forecasting at scale.
 
 ## Implemented (June 2026)
+
+### Farm OS upgrade (June 15, 2026) — "make Farm OS a lot better"
+- **AI Farm Briefing** (POST /api/farm/briefing): Gemini-generated daily plan from real field telemetry + live weather.
+- **Real weather** (GET /api/weather): live 7-day forecast via Open-Meteo (free, no key), 20-min cache, static fallback (source flag). Powers a weather-driven irrigation strip + watering tip.
+- **Agronomy Tasks** (GET/POST/PUT/DELETE /api/farm/tasks, POST /api/farm/tasks/suggest): full task CRUD + rule-based task suggestions from field conditions & weather. New "Tasks" tab + FarmTasks.js.
+- **Activity log** (GET /api/farm/activity): persisted events for add/edit/delete/irrigate, shown as "Recent activity" on Fields tab.
+- **Field edit**: PUT wired into UI via shared add/edit modal (pencil icon per card).
+- **Fixed**: Enterprise tab had no render branch — now renders FarmEnterprise.
+- Tests: backend 22/22 pass; frontend e2e pass (iteration_3.json).
+
 - **Landing page** — hero, 8 feature cards, **4-slide demo slideshow**, mission band, problem/impact
   sections, audience segments, CTA.
 - **Auth** — JWT register/login, protected routes, demo seed account.

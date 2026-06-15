@@ -121,6 +121,7 @@ export default function Farmer() {
           {tab === "simulator" && <FarmSimulator />}
           {tab === "connectivity" && <Connectivity />}
           {tab === "market" && <Market market={market} />}
+          {tab === "enterprise" && <FarmEnterprise />}
         </>
       )}
 

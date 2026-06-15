@@ -1152,13 +1152,16 @@ async def simulate(payload: SimInput, user: dict = Depends(get_current_user)):
 # Farm activity log, tasks & AI briefing
 # ---------------------------------------------------------------------------
 async def log_activity(user_id: str, kind: str, message: str, field: str = ""):
-    await db.farm_activity.insert_one({
-        "user_id": user_id,
-        "kind": kind,
-        "message": message,
-        "field": field,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    })
+    try:
+        await db.farm_activity.insert_one({
+            "user_id": user_id,
+            "kind": kind,
+            "message": message,
+            "field": field,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    except Exception:  # noqa: BLE001
+        logger.warning("activity log insert failed")
 
 
 @api_router.get("/farm/activity")
