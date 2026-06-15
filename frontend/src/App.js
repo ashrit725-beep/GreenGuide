@@ -9,7 +9,6 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
-import Deck from "./pages/Deck";
 import Scanner from "./pages/Scanner";
 import CropLab from "./pages/CropLab";
 import Encyclopedia from "./pages/Encyclopedia";
@@ -30,7 +29,6 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/verify" element={<VerifyEmail />} />
-            <Route path="/deck" element={<Deck />} />
             <Route
               path="/app"
               element={

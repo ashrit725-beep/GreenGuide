@@ -59,9 +59,6 @@ export default function Landing() {
             <span className="font-serif text-2xl font-semibold tracking-tight">AGROPal</span>
           </div>
           <div className="flex items-center gap-3">
-            <Link to="/deck" data-testid="landing-deck-link" className="hidden sm:inline text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-2">
-              Pitch Deck
-            </Link>
             <Link to="/login" data-testid="landing-login-link" className="text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-2">
               Sign in
             </Link>
