@@ -36,7 +36,16 @@ export function AuthProvider({ children }) {
 
   const register = async (name, email, password) => {
     const res = await api.post("/auth/register", { name, email, password });
+    return res.data; // { requires_verification, email }
+  };
+
+  const verifyEmail = async (email, code) => {
+    const res = await api.post("/auth/verify-email", { email, code });
     persist(res.data);
+  };
+
+  const resendCode = async (email) => {
+    await api.post("/auth/resend-code", { email });
   };
 
   const logout = () => {
@@ -45,7 +54,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, register, logout }}>
+    <AuthContext.Provider value={{ user, ready, login, register, verifyEmail, resendCode, logout }}>
       {children}
     </AuthContext.Provider>
   );

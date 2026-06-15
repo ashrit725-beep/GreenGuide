@@ -20,7 +20,12 @@ export default function Login() {
       await login(email, password);
       navigate("/app/garden");
     } catch (err) {
-      setError(formatApiError(err.response?.data?.detail) || err.message);
+      const detail = err.response?.data?.detail;
+      if (err.response?.status === 403 && detail?.requires_verification) {
+        navigate("/verify", { state: { email: detail.email || email.toLowerCase() } });
+        return;
+      }
+      setError(formatApiError(detail) || err.message);
     } finally {
       setLoading(false);
     }

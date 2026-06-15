@@ -65,25 +65,20 @@ def plant_image_b64():
 
 # ------------------------------------------------------------------ auth
 class TestAuth:
-    def test_register_new_user(self, s):
+    def test_register_new_user_requires_verification(self, s):
+        # iteration 3: register now returns requires_verification=True instead of a token
         email = f"test_user_{uuid.uuid4().hex[:8]}@example.com"
         r = s.post(f"{API}/auth/register", json={"name": "Test User", "email": email, "password": "Passw0rd!"}, timeout=20)
         assert r.status_code == 200, r.text
         body = r.json()
-        assert "token" in body and isinstance(body["token"], str) and body["token"]
-        assert body["user"]["email"] == email
-        assert body["user"]["name"] == "Test User"
-        # me works with that token
-        me = s.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {body['token']}"}, timeout=20)
-        assert me.status_code == 200
-        assert me.json()["email"] == email
+        assert body.get("requires_verification") is True
+        assert body.get("email") == email
+        assert "email_sent" in body
 
-    def test_register_duplicate(self, s):
-        email = f"test_dup_{uuid.uuid4().hex[:6]}@example.com"
-        r1 = s.post(f"{API}/auth/register", json={"name": "Dup", "email": email, "password": "Passw0rd!"}, timeout=20)
-        assert r1.status_code == 200
-        r2 = s.post(f"{API}/auth/register", json={"name": "Dup", "email": email, "password": "Passw0rd!"}, timeout=20)
-        assert r2.status_code == 400
+    def test_register_duplicate_verified(self, s, auth_headers):  # noqa: ARG002
+        # Duplicate of a VERIFIED account (demo) -> 400
+        r = s.post(f"{API}/auth/register", json={"name": "Dup", "email": DEMO_EMAIL, "password": "x"}, timeout=20)
+        assert r.status_code == 400
 
     def test_login_demo(self, s):
         r = s.post(f"{API}/auth/login", json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD}, timeout=20)

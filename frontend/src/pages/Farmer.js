@@ -8,10 +8,12 @@ import { LineChart, Line, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { PageHeader } from "../components/ui-bits";
+import FarmSimulator from "../components/FarmSimulator";
 
 const TABS = [
   { id: "overview", label: "Fields", icon: Activity },
   { id: "irrigation", label: "Smart Irrigation", icon: Droplets },
+  { id: "simulator", label: "Season Simulator", icon: Sparkles },
   { id: "connectivity", label: "Satellite & Offline", icon: Satellite },
   { id: "market", label: "Market", icon: TrendingUp },
 ];
@@ -103,6 +105,7 @@ export default function Farmer() {
         <>
           {tab === "overview" && <Overview fields={data.fields} />}
           {tab === "irrigation" && <Irrigation fields={data.fields} />}
+          {tab === "simulator" && <FarmSimulator />}
           {tab === "connectivity" && <Connectivity />}
           {tab === "market" && <Market market={market} />}
         </>

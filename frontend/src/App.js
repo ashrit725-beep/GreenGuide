@@ -8,6 +8,7 @@ import AppLayout from "./components/AppLayout";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import VerifyEmail from "./pages/VerifyEmail";
 import Scanner from "./pages/Scanner";
 import Encyclopedia from "./pages/Encyclopedia";
 import Doctor from "./pages/Doctor";
@@ -26,6 +27,7 @@ function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/verify" element={<VerifyEmail />} />
             <Route
               path="/app"
               element={

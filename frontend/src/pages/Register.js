@@ -19,7 +19,7 @@ export default function Register() {
     setLoading(true);
     try {
       await register(name, email, password);
-      navigate("/app/garden");
+      navigate("/verify", { state: { email: email.toLowerCase() } });
     } catch (err) {
       setError(formatApiError(err.response?.data?.detail) || err.message);
     } finally {

@@ -7,8 +7,13 @@ load_dotenv(ROOT_DIR / '.env')
 import os
 import json
 import re
+import ssl
+import asyncio
+import random
+import smtplib
 import logging
 import secrets
+from email.message import EmailMessage
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Annotated, Any
 
@@ -22,7 +27,7 @@ from pydantic import BaseModel, Field, ConfigDict, BeforeValidator, EmailStr
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
-from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS
+from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS, SIM_CROPS
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -109,6 +114,170 @@ async def get_current_user(request: Request) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Email (Gmail SMTP) + verification codes
+# ---------------------------------------------------------------------------
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
+SMTP_USER = os.environ.get("SMTP_USER")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD")
+SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER)
+
+
+def _verification_email_html(name: str, code: str) -> str:
+    return f"""
+    <div style="background:#F9F8F6;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#2C332A">
+      <div style="max-width:480px;margin:auto;background:#fff;border:1px solid #E4E2DC;border-radius:20px;overflow:hidden">
+        <div style="background:#4A6741;padding:28px 32px;color:#fff">
+          <div style="font-size:24px;font-weight:700">🌱 AGROPal</div>
+          <div style="opacity:.85;font-size:13px;margin-top:4px">Your AI garden &amp; farm copilot</div>
+        </div>
+        <div style="padding:32px">
+          <p style="font-size:16px">Hi {name},</p>
+          <p style="color:#5C6658;font-size:15px;line-height:1.6">
+            Welcome to AGROPal! Use the verification code below to confirm your email and start growing smarter.
+          </p>
+          <div style="margin:28px 0;text-align:center">
+            <div style="display:inline-block;background:#F0EFEB;border:1px dashed #C49A6C;border-radius:14px;
+              padding:18px 30px;font-size:34px;letter-spacing:10px;font-weight:700;color:#3D5635">{code}</div>
+          </div>
+          <p style="color:#5C6658;font-size:13px">This code expires in 15 minutes. If you didn't request it, you can ignore this email.</p>
+          <p style="color:#9BA383;font-size:12px;margin-top:24px">Grow more with less — water, waste &amp; cost. 🌿</p>
+        </div>
+      </div>
+    </div>
+    """
+
+
+def _send_email_sync(to: str, subject: str, html: str):
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"AGROPal <{SMTP_FROM}>"
+    msg["To"] = to
+    msg.set_content("Your AGROPal verification code is included in this email (HTML view required).")
+    msg.add_alternative(html, subtype="html")
+    ctx = ssl.create_default_context()
+    with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, context=ctx, timeout=20) as server:
+        server.login(SMTP_USER, SMTP_PASSWORD)
+        server.send_message(msg)
+
+
+async def send_email(to: str, subject: str, html: str) -> bool:
+    if not SMTP_USER or not SMTP_PASSWORD:
+        logger.warning("SMTP not configured; skipping email to %s", to)
+        return False
+    try:
+        await asyncio.to_thread(_send_email_sync, to, subject, html)
+        logger.info("Verification email sent to %s", to)
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.exception("Email send failed: %s", e)
+        return False
+
+
+def _gen_code() -> str:
+    return f"{secrets.randbelow(900000) + 100000}"
+
+
+async def create_and_send_code(email: str, name: str = "there") -> bool:
+    code = _gen_code()
+    await db.email_verifications.update_one(
+        {"email": email},
+        {"$set": {
+            "email": email,
+            "code": code,
+            "expires_at": datetime.now(timezone.utc) + timedelta(minutes=15),
+            "created_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+    return await send_email(email, "Your AGROPal verification code", _verification_email_html(name, code))
+
+
+# ---------------------------------------------------------------------------
+# Farm Simulator engine
+# ---------------------------------------------------------------------------
+def run_season(crop_key: str, irrigation: str, fertilizer: str, climate: str, acres: int, seed: int) -> dict:
+    crop = SIM_CROPS.get(crop_key) or SIM_CROPS["Corn"]
+    rnd = random.Random(seed)
+    rain_base = {"arid": 6, "temperate": 16, "tropical": 30}.get(climate, 16)
+    opt_lo, opt_hi = crop["opt_moist"]
+
+    moisture = 35.0
+    soil_health = {"chemical": 55, "balanced": 62, "regenerative": 68}.get(fertilizer, 62)
+    health = 80.0
+    total_irrig_mm = 0.0
+    total_fert = 0.0
+    weeks = []
+
+    for w in range(1, 15):
+        temp = 20 + rnd.uniform(-3, 7) + (8 if climate == "tropical" else 0) - (3 if climate == "arid" else 0)
+        roll = rnd.random()
+        rainfall = max(0.0, rnd.gauss(rain_base, rain_base * 0.5))
+        if roll > 0.9:
+            rainfall += rain_base * 2.0          # storm week
+        elif roll < 0.1:
+            rainfall = 0.0                        # drought week
+        et = crop["water_need"] * 25.4 * (0.55 + (temp - 20) / 80)  # mm/week evapotranspiration
+
+        if irrigation == "high":
+            irr = 30.0
+        elif irrigation == "low":
+            irr = 8.0
+        else:  # ai_smart — maintain the optimal band, never over-water
+            target = (opt_lo + opt_hi) / 2
+            projected = moisture + (rainfall - et) * 0.9
+            irr = max(0.0, min(32.0, (target - projected) / 0.9)) if projected < opt_lo else 0.0
+
+        total_irrig_mm += irr
+        moisture += (rainfall + irr - et) * 0.9
+        moisture = max(5.0, min(60.0, moisture))
+
+        total_fert += {"chemical": 4.0, "balanced": 2.5, "regenerative": 1.5}.get(fertilizer, 2.5)
+        soil_health += {"chemical": -0.6, "balanced": 0.1, "regenerative": 0.9}.get(fertilizer, 0.1)
+        soil_health = max(20.0, min(95.0, soil_health))
+
+        if opt_lo <= moisture <= opt_hi:
+            health += 1.5
+        else:
+            d = min(abs(moisture - opt_lo), abs(moisture - opt_hi))
+            health -= d * 0.28
+        health += {"chemical": 0.8, "balanced": 0.5, "regenerative": 0.3}.get(fertilizer, 0.5)
+        health = max(20.0, min(100.0, health))
+
+        weeks.append({
+            "week": w, "rainfall": round(rainfall), "irrigation": round(irr),
+            "moisture": round(moisture), "health": round(health),
+            "soil_health": round(soil_health), "temp": round(temp),
+        })
+
+    avg_health = sum(x["health"] for x in weeks) / len(weeks)
+    yield_per_acre = crop["base_yield"] * (avg_health / 100) * (0.75 + 0.5 * soil_health / 100)
+    total_yield = yield_per_acre * acres
+    water_gal = total_irrig_mm * acres * 1069.0
+    revenue = total_yield * crop["price"]
+    water_cost = water_gal * 0.0018
+    fert_cost = total_fert * acres * {"chemical": 1.1, "balanced": 1.3, "regenerative": 1.5}.get(fertilizer, 1.3)
+    profit = revenue - water_cost - fert_cost
+
+    fert_score = {"chemical": 35, "balanced": 65, "regenerative": 92}.get(fertilizer, 65)
+    water_eff = max(0, 100 - (total_irrig_mm / 3.2))
+    sustainability = round(0.4 * soil_health + 0.3 * water_eff + 0.3 * fert_score)
+
+    return {
+        "weeks": weeks,
+        "final_health": round(avg_health),
+        "final_soil_health": round(soil_health),
+        "yield_tons": round(total_yield),
+        "yield_per_acre": round(yield_per_acre, 1),
+        "water_used_gal": round(water_gal),
+        "irrigation_mm": round(total_irrig_mm),
+        "revenue": round(revenue),
+        "profit": round(profit),
+        "sustainability": max(0, min(100, sustainability)),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
 class RegisterInput(BaseModel):
@@ -120,6 +289,15 @@ class RegisterInput(BaseModel):
 class LoginInput(BaseModel):
     email: EmailStr
     password: str
+
+
+class VerifyInput(BaseModel):
+    email: EmailStr
+    code: str
+
+
+class ResendInput(BaseModel):
+    email: EmailStr
 
 
 class GardenPlantInput(BaseModel):
@@ -233,19 +411,63 @@ async def call_ai_text(system_message: str, prompt: str, session_id: str) -> str
 @api_router.post("/auth/register")
 async def register(payload: RegisterInput):
     email = payload.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(status_code=400, detail="Email already registered")
-    doc = {
-        "name": payload.name,
+    existing = await db.users.find_one({"email": email})
+    if existing and existing.get("verified"):
+        raise HTTPException(status_code=400, detail="Email already registered. Please sign in.")
+    if existing:
+        await db.users.update_one(
+            {"email": email},
+            {"$set": {"name": payload.name, "password_hash": hash_password(payload.password)}},
+        )
+    else:
+        await db.users.insert_one({
+            "name": payload.name,
+            "email": email,
+            "password_hash": hash_password(payload.password),
+            "role": "user",
+            "verified": False,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    sent = await create_and_send_code(email, payload.name)
+    return {
+        "requires_verification": True,
         "email": email,
-        "password_hash": hash_password(payload.password),
-        "role": "user",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "email_sent": sent,
+        "message": "We've sent a 6-digit verification code to your email.",
     }
-    result = await db.users.insert_one(doc)
-    uid = str(result.inserted_id)
+
+
+@api_router.post("/auth/verify-email")
+async def verify_email(payload: VerifyInput):
+    email = payload.email.lower()
+    rec = await db.email_verifications.find_one({"email": email})
+    if not rec or rec.get("code") != payload.code.strip():
+        raise HTTPException(status_code=400, detail="Invalid verification code.")
+    expires = rec["expires_at"]
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Code expired. Please request a new one.")
+    user = await db.users.find_one({"email": email})
+    if not user:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    await db.users.update_one({"email": email}, {"$set": {"verified": True}})
+    await db.email_verifications.delete_one({"email": email})
+    uid = str(user["_id"])
     token = create_access_token(uid, email)
-    return {"token": token, "user": {"id": uid, "name": payload.name, "email": email, "role": "user"}}
+    return {"token": token, "user": {"id": uid, "name": user.get("name"), "email": email, "role": user.get("role", "user")}}
+
+
+@api_router.post("/auth/resend-code")
+async def resend_code(payload: ResendInput):
+    email = payload.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found for that email.")
+    if user.get("verified"):
+        raise HTTPException(status_code=400, detail="Email is already verified. Please sign in.")
+    sent = await create_and_send_code(email, user.get("name", "there"))
+    return {"message": "A new verification code is on its way.", "email_sent": sent}
 
 
 @api_router.post("/auth/login")
@@ -254,6 +476,13 @@ async def login(payload: LoginInput):
     user = await db.users.find_one({"email": email})
     if not user or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    if not user.get("verified", False):
+        await create_and_send_code(email, user.get("name", "there"))
+        raise HTTPException(status_code=403, detail={
+            "requires_verification": True,
+            "email": email,
+            "message": "Please verify your email. We've sent you a fresh code.",
+        })
     uid = str(user["_id"])
     token = create_access_token(uid, email)
     return {
@@ -575,6 +804,49 @@ async def farm_advisor(payload: FarmAdvisorInput, user: dict = Depends(get_curre
     return {"reply": reply}
 
 
+@api_router.get("/farm/sim-crops")
+async def sim_crops(user: dict = Depends(get_current_user)):
+    return [{"key": k, **v} for k, v in SIM_CROPS.items()]
+
+
+class SimInput(BaseModel):
+    crop: str = "Corn"
+    irrigation: str = "ai_smart"   # ai_smart | high | low
+    fertilizer: str = "regenerative"  # chemical | balanced | regenerative
+    climate: str = "temperate"     # arid | temperate | tropical
+    acres: int = 100
+
+
+@api_router.post("/farm/simulate")
+async def simulate(payload: SimInput, user: dict = Depends(get_current_user)):
+    if payload.crop not in SIM_CROPS:
+        raise HTTPException(status_code=400, detail="Unknown crop")
+    acres = max(1, min(5000, payload.acres))
+    seed = abs(hash((payload.crop, payload.irrigation, payload.fertilizer, payload.climate, acres))) % (2**31)
+
+    chosen = run_season(payload.crop, payload.irrigation, payload.fertilizer, payload.climate, acres, seed)
+    baseline = run_season(payload.crop, "high", "chemical", payload.climate, acres, seed)
+
+    def pct(new, old):
+        return round((new - old) / old * 100) if old else 0
+
+    bw, cw = baseline["water_used_gal"], chosen["water_used_gal"]
+    return {
+        "crop": payload.crop,
+        "emoji": SIM_CROPS[payload.crop]["emoji"],
+        "acres": acres,
+        "result": chosen,
+        "baseline": baseline,
+        "comparison": {
+            "water_saved_pct": max(0, round((bw - cw) / bw * 100)) if bw else 0,
+            "water_saved_gal": max(0, bw - cw),
+            "yield_change_pct": pct(chosen["yield_tons"], baseline["yield_tons"]),
+            "profit_change_pct": pct(chosen["profit"], baseline["profit"]),
+            "sustainability_gain": chosen["sustainability"] - baseline["sustainability"],
+        },
+    }
+
+
 @api_router.get("/")
 async def root():
     return {"message": "AGROPal API is growing 🌱"}
@@ -597,6 +869,8 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)
+    await db.email_verifications.create_index("email", unique=True)
+    await db.email_verifications.create_index("expires_at", expireAfterSeconds=0)
     admin_email = os.environ.get("ADMIN_EMAIL", "demo@agropal.com").lower()
     admin_password = os.environ.get("ADMIN_PASSWORD", "demo1234")
     existing = await db.users.find_one({"email": admin_email})
@@ -606,11 +880,18 @@ async def startup():
             "email": admin_email,
             "password_hash": hash_password(admin_password),
             "role": "admin",
+            "verified": True,
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
         logger.info("Seeded admin user %s", admin_email)
-    elif not verify_password(admin_password, existing["password_hash"]):
-        await db.users.update_one({"email": admin_email}, {"$set": {"password_hash": hash_password(admin_password)}})
+    else:
+        updates = {}
+        if not verify_password(admin_password, existing["password_hash"]):
+            updates["password_hash"] = hash_password(admin_password)
+        if not existing.get("verified"):
+            updates["verified"] = True
+        if updates:
+            await db.users.update_one({"email": admin_email}, {"$set": updates})
 
 
 @app.on_event("shutdown")

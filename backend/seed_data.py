@@ -403,3 +403,13 @@ SATELLITE_PACKETS = [
     {"label": "Pest risk model", "size_kb": 54, "fields": 4},
     {"label": "Market price feed", "size_kb": 21, "fields": 0},
 ]
+
+# Crops available in the Farm Simulator (price = $/ton, water_need = baseline in/week,
+# base_yield = tons/acre at perfect health, opt_moist = ideal soil-moisture band %)
+SIM_CROPS = {
+    "Corn":     {"emoji": "🌽", "water_need": 1.5, "base_yield": 11.0, "price": 250, "opt_moist": [30, 45]},
+    "Wheat":    {"emoji": "🌾", "water_need": 1.1, "base_yield": 6.5,  "price": 290, "opt_moist": [25, 40]},
+    "Soybeans": {"emoji": "🫘", "water_need": 1.3, "base_yield": 4.0,  "price": 520, "opt_moist": [28, 42]},
+    "Tomatoes": {"emoji": "🍅", "water_need": 1.8, "base_yield": 35.0, "price": 180, "opt_moist": [35, 50]},
+    "Rice":     {"emoji": "🍚", "water_need": 2.4, "base_yield": 8.0,  "price": 410, "opt_moist": [45, 60]},
+}
