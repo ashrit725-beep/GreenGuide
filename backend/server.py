@@ -8,6 +8,7 @@ import os
 import json
 import re
 import ssl
+import base64
 import asyncio
 import random
 import smtplib
@@ -713,6 +714,28 @@ async def chat_history(session_id: str, user: dict = Depends(get_current_user)):
         {"user_id": user["id"], "session_id": session_id}
     ).sort("created_at", 1).to_list(200)
     return [{"role": m["role"], "content": m["content"]} for m in msgs]
+
+
+class TTSInput(BaseModel):
+    text: str
+    voice: str = "sage"
+
+
+@api_router.post("/ai/tts")
+async def ai_tts(payload: TTSInput, user: dict = Depends(get_current_user)):
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=503, detail="Voice service not configured")
+    text = (payload.text or "").strip()[:4000]
+    if not text:
+        raise HTTPException(status_code=400, detail="No text to read")
+    try:
+        from emergentintegrations.llm.openai import OpenAITextToSpeech
+        tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
+        audio_bytes = await tts.generate_speech(text=text, model="tts-1", voice=payload.voice)
+        return {"audio_base64": base64.b64encode(audio_bytes).decode("utf-8"), "mime": "audio/mpeg"}
+    except Exception as e:  # noqa: BLE001
+        logger.exception("TTS failed")
+        raise HTTPException(status_code=502, detail=f"Voice generation failed: {e}")
 
 
 # ---------------------------------------------------------------------------

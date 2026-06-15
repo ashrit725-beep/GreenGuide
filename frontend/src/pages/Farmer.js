@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Tractor, Droplets, Sprout, Satellite, TrendingUp, TrendingDown, Loader2, Wifi, WifiOff,
   CheckCircle2, AlertTriangle, Activity, Leaf, Gauge, CloudRain, RadioTower, Send, Building2,
-  Home, Users, ArrowUpRight, Sparkles,
+  Home, Users, ArrowUpRight, Sparkles, Signal, Globe2, Clock, Database,
 } from "lucide-react";
-import { LineChart, Line, ResponsiveContainer } from "recharts";
+import {
+  LineChart, Line, ComposedChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+} from "recharts";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { PageHeader } from "../components/ui-bits";
@@ -159,43 +161,63 @@ function Kpi({ label, value, highlight }) {
 /* ---------------- Overview ---------------- */
 function Overview({ fields }) {
   const moistureColor = (m) => (m >= 30 ? "bg-chart-1" : m >= 22 ? "bg-accent" : "bg-destructive");
+  const chartData = fields.map((f) => ({ name: f.name, Yield: f.yield_forecast_tons, Health: f.health, NDVI: Math.round(f.ndvi * 100) }));
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" data-testid="farm-overview">
-      {fields.map((f, i) => (
-        <div key={f.id} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-3xl">{f.emoji}</span>
-              <div>
-                <h3 className="font-serif text-2xl font-semibold">{f.name}</h3>
-                <p className="text-sm text-muted-foreground">{f.crop} · {f.area_acres} acres · {f.growth_stage}</p>
+    <div data-testid="farm-overview" className="space-y-6">
+      <div className="bg-card rounded-2xl border border-border p-6">
+        <h3 className="font-serif text-xl font-semibold mb-1">Field analytics</h3>
+        <p className="text-sm text-muted-foreground mb-4">Yield forecast (tons) vs. crop health &amp; satellite vegetation index per field</p>
+        <ResponsiveContainer width="100%" height={260}>
+          <ComposedChart data={chartData} margin={{ left: -10, right: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(42 14% 87%)" vertical={false} />
+            <XAxis dataKey="name" stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
+            <YAxis stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
+            <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid hsl(42 14% 87%)" }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="Yield" fill="hsl(103 23% 33%)" radius={[6, 6, 0, 0]} barSize={36} />
+            <Line type="monotone" dataKey="Health" stroke="hsl(30 42% 60%)" strokeWidth={2.5} dot={{ r: 3 }} />
+            <Line type="monotone" dataKey="NDVI" stroke="hsl(140 35% 38%)" strokeWidth={2} strokeDasharray="5 3" dot={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {fields.map((f, i) => (
+          <div key={f.id} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl">{f.emoji}</span>
+                <div>
+                  <h3 className="font-serif text-2xl font-semibold">{f.name}</h3>
+                  <p className="text-sm text-muted-foreground">{f.crop} · {f.area_acres} acres · {f.growth_stage}</p>
+                </div>
+              </div>
+              <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 mt-5">
+              <Metric icon={Leaf} label="Health" value={`${f.health}%`} />
+              <Metric icon={Satellite} label="NDVI" value={f.ndvi} />
+              <Metric icon={Sprout} label="Yield" value={`${f.yield_forecast_tons}t`} />
+            </div>
+
+            <div className="mt-5">
+              <div className="flex items-center justify-between text-sm mb-1.5">
+                <span className="text-muted-foreground flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} /> Soil moisture</span>
+                <span className="font-medium">{f.soil_moisture}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-500 ${moistureColor(f.soil_moisture)}`} style={{ width: `${f.soil_moisture}%` }} />
               </div>
             </div>
-            <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
-          </div>
 
-          <div className="grid grid-cols-3 gap-3 mt-5">
-            <Metric icon={Leaf} label="Health" value={`${f.health}%`} />
-            <Metric icon={Satellite} label="NDVI" value={f.ndvi} />
-            <Metric icon={Sprout} label="Yield" value={`${f.yield_forecast_tons}t`} />
-          </div>
-
-          <div className="mt-5">
-            <div className="flex items-center justify-between text-sm mb-1.5">
-              <span className="text-muted-foreground flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} /> Soil moisture</span>
-              <span className="font-medium">{f.soil_moisture}%</span>
-            </div>
-            <div className="h-2 rounded-full bg-muted overflow-hidden">
-              <div className={`h-full rounded-full transition-all duration-500 ${moistureColor(f.soil_moisture)}`} style={{ width: `${f.soil_moisture}%` }} />
+            <div className="mt-4 bg-primary/5 rounded-xl p-3 flex items-start gap-2">
+              <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
+              <p className="text-sm text-foreground/80">{f.ai_note}</p>
             </div>
           </div>
-
-          <div className="mt-4 bg-primary/5 rounded-xl p-3 flex items-start gap-2">
-            <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
-            <p className="text-sm text-foreground/80">{f.ai_note}</p>
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -319,27 +341,55 @@ function Connectivity() {
   const [progress, setProgress] = useState(0);
   const [synced, setSynced] = useState(null);
   const [recs, setRecs] = useState([]);
+  const [log, setLog] = useState([]);
+  const [signal, setSignal] = useState(0);
+  const logTimer = useRef(null);
 
   useEffect(() => {
     api.get("/farm/offline-recommendations").then((r) => setRecs(r.data));
+    return () => clearInterval(logTimer.current);
   }, []);
+
+  const pushLog = (line) => setLog((l) => [...l.slice(-7), { t: new Date().toLocaleTimeString(), line }]);
 
   const runSync = async () => {
     setSyncing(true);
     setProgress(0);
     setSynced(null);
-    const timer = setInterval(() => setProgress((p) => Math.min(95, p + 7)), 120);
+    setLog([]);
+    setSignal(1);
+    const lines = [
+      "Searching for LEO satellites overhead…",
+      "Lock acquired · INTELSAT-37 at 28° elevation",
+      "Negotiating encrypted uplink (AES-256)…",
+      "Downlinking NDVI imagery for 4 fields…",
+      "Receiving soil-moisture grid…",
+      "Pulling weather nowcast + pest risk model…",
+      "Updating on-device edge AI models…",
+    ];
+    let li = 0;
+    pushLog(lines[li++]);
+    clearInterval(logTimer.current);
+    logTimer.current = setInterval(() => {
+      if (li < lines.length) pushLog(lines[li++]);
+      setSignal((s) => Math.min(4, s + 1));
+    }, 380);
+    const bar = setInterval(() => setProgress((p) => Math.min(95, p + 7)), 120);
     try {
       const res = await api.post("/farm/satellite-sync");
-      clearInterval(timer);
+      clearInterval(bar);
       setProgress(100);
       setTimeout(() => {
+        clearInterval(logTimer.current);
+        setSignal(4);
+        pushLog(`Sync complete · ${res.data.total_kb} KB · ${res.data.latency_ms}ms`);
         setSynced(res.data);
         setSyncing(false);
         toast.success("Satellite sync complete — edge AI updated.");
-      }, 400);
+      }, 500);
     } catch {
-      clearInterval(timer);
+      clearInterval(bar);
+      clearInterval(logTimer.current);
       setSyncing(false);
       toast.error("Satellite link failed.");
     }
@@ -366,13 +416,27 @@ function Connectivity() {
             </div>
           </div>
           <button
-            onClick={() => { setMode(mode === "online" ? "offline" : "online"); setSynced(null); }}
+            onClick={() => { setMode(mode === "online" ? "offline" : "online"); setSynced(null); setLog([]); }}
             data-testid="connectivity-toggle"
             className="rounded-full border border-border px-5 py-2.5 text-sm hover:bg-card transition-colors"
           >
             Simulate {mode === "online" ? "losing signal" : "regaining signal"}
           </button>
         </div>
+      </div>
+
+      {/* Telemetry strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <Telemetry icon={Signal} label="Signal" value={
+          <span className="flex items-end gap-0.5 h-5">
+            {[1, 2, 3, 4].map((b) => (
+              <span key={b} className={`w-1.5 rounded-sm transition-all duration-300 ${signal >= b ? "bg-chart-1" : "bg-muted"}`} style={{ height: `${b * 4 + 4}px` }} />
+            ))}
+          </span>
+        } />
+        <Telemetry icon={Globe2} label="Link" value={syncing || synced ? "Satellite" : mode === "online" ? "Cellular" : "—"} />
+        <Telemetry icon={Clock} label="Latency" value={synced ? `${synced.latency_ms}ms` : mode === "online" ? "42ms" : "—"} />
+        <Telemetry icon={Database} label="Coverage" value="98.6%" />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
@@ -386,12 +450,18 @@ function Connectivity() {
             When the internet drops, AGROPal connects over a low-earth-orbit satellite link to pull imagery, soil and market data — then syncs your local edge device automatically.
           </p>
 
-          <div className="relative h-40 rounded-2xl bg-[#2C332A] overflow-hidden flex items-center justify-center mb-5">
-            <div className="absolute inset-0 opacity-30" style={{ backgroundImage: "radial-gradient(circle at 20% 30%, #ffffff22 0%, transparent 40%), radial-gradient(circle at 80% 70%, #C49A6C33 0%, transparent 40%)" }} />
+          <div className="relative h-44 rounded-2xl bg-[#2C332A] overflow-hidden flex items-center justify-center mb-5">
+            <div className="absolute inset-0 opacity-40" style={{ backgroundImage: "radial-gradient(circle at 20% 30%, #ffffff22 0%, transparent 35%), radial-gradient(circle at 80% 60%, #C49A6C33 0%, transparent 40%), radial-gradient(circle at 50% 90%, #4A674155 0%, transparent 45%)" }} />
+            {/* orbit rings */}
+            <div className="absolute h-40 w-40 rounded-full border border-white/10" />
+            <div className="absolute h-28 w-28 rounded-full border border-white/10" />
             <Satellite className={`h-12 w-12 text-accent z-10 ${syncing ? "animate-sway" : ""}`} strokeWidth={1.5} />
             <Tractor className="absolute bottom-4 left-6 h-8 w-8 text-white/70" strokeWidth={1.5} />
             {syncing && (
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 h-24 w-px bg-gradient-to-b from-accent to-transparent animate-pulse" />
+              <>
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 h-24 w-px bg-gradient-to-b from-accent to-transparent animate-pulse" />
+                <div className="absolute bottom-5 right-5 flex items-center gap-1.5 text-xs text-chart-1"><span className="h-2 w-2 rounded-full bg-chart-1 animate-pulse" /> transmitting</div>
+              </>
             )}
           </div>
 
@@ -401,6 +471,15 @@ function Connectivity() {
               <div className="h-2 rounded-full bg-muted overflow-hidden">
                 <div className="h-full bg-accent rounded-full transition-all duration-150" style={{ width: `${progress}%` }} />
               </div>
+            </div>
+          )}
+
+          {/* live connection log */}
+          {log.length > 0 && (
+            <div className="mb-4 bg-[#1f241d] rounded-xl p-3 font-mono text-[11px] leading-relaxed text-chart-1/90 max-h-32 overflow-y-auto" data-testid="satellite-log">
+              {log.map((l, i) => (
+                <div key={i} className="flex gap-2"><span className="text-white/40">{l.t}</span><span>{l.line}</span></div>
+              ))}
             </div>
           )}
 
@@ -455,6 +534,18 @@ function Connectivity() {
             ))}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Telemetry({ icon: Icon, label, value }) {
+  return (
+    <div className="bg-card rounded-2xl border border-border p-4 flex items-center gap-3">
+      <Icon className="h-5 w-5 text-primary shrink-0" strokeWidth={1.5} />
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <div className="font-semibold text-sm">{value}</div>
       </div>
     </div>
   );

@@ -1,8 +1,23 @@
 import { useState, useRef } from "react";
-import { Stethoscope, Loader2, Upload, Sparkles, ShieldCheck, AlertTriangle, ListChecks, ShoppingBag } from "lucide-react";
+import { Stethoscope, Loader2, Upload, Sparkles, ShieldCheck, AlertTriangle, ListChecks, ShoppingBag, Volume2, Square, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
+import { useSpeech } from "../lib/useSpeech";
 import { PageHeader, HealthBadge } from "../components/ui-bits";
+
+function buildSpeech(r) {
+  const parts = [`Hello, I'm Doctor Sage, your AI plant pathologist.`];
+  parts.push(`My diagnosis is ${r.diagnosis}.`);
+  if (r.severity) parts.push(`The severity is ${r.severity}.`);
+  if (r.likely_causes?.length) parts.push(`The likely causes are ${r.likely_causes.join(", ")}.`);
+  if (r.fix_plan?.length) {
+    parts.push(`Here is your treatment plan.`);
+    r.fix_plan.forEach((s, i) => parts.push(`Step ${i + 1}: ${s}`));
+  }
+  if (r.prevention?.length) parts.push(`To prevent this in future: ${r.prevention.join(". ")}.`);
+  parts.push(`Follow this plan and your plant should recover well. Take care.`);
+  return parts.join(" ");
+}
 
 export default function Doctor() {
   const fileRef = useRef(null);
@@ -12,6 +27,15 @@ export default function Doctor() {
   const [base64, setBase64] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const { speak, loading: ttsLoading, playing } = useSpeech("sage");
+
+  const listen = async () => {
+    try {
+      await speak(buildSpeech(result));
+    } catch {
+      toast.error("Couldn't generate the voice. Please try again.");
+    }
+  };
 
   const onFile = (file) => {
     if (!file) return;
@@ -114,6 +138,27 @@ export default function Doctor() {
           )}
           {result && (
             <div data-testid="doctor-result" className="animate-float-up space-y-5">
+              <div className="flex items-center justify-between gap-3 bg-primary/5 rounded-2xl p-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+                    <UserRound className="h-6 w-6" strokeWidth={1.5} />
+                  </div>
+                  <div>
+                    <p className="font-serif text-lg font-semibold leading-none">Dr. Sage</p>
+                    <p className="text-xs text-muted-foreground">AI Plant Pathologist</p>
+                  </div>
+                </div>
+                <button
+                  onClick={listen}
+                  data-testid="doctor-listen-btn"
+                  disabled={ttsLoading}
+                  className="flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-4 py-2 text-sm hover:bg-primary/90 transition-colors disabled:opacity-60"
+                >
+                  {ttsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : playing ? <Square className="h-4 w-4" strokeWidth={1.5} /> : <Volume2 className="h-4 w-4" strokeWidth={1.5} />}
+                  {ttsLoading ? "Preparing…" : playing ? "Stop" : "Listen"}
+                </button>
+              </div>
+
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-serif text-2xl font-semibold">{result.diagnosis}</h3>
                 <HealthBadge status={result.severity} />
