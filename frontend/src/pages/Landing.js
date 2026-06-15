@@ -2,14 +2,15 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   Leaf, ScanLine, Stethoscope, BookOpen, FlaskConical, Sprout, MapPin, BarChart3,
-  Droplets, Sun, Recycle, ArrowRight, Tractor, CloudRain, Users, TrendingUp, Sparkles, Quote,
+  Droplets, Sun, Recycle, ArrowRight, Tractor, CloudRain, Users, TrendingUp, Sparkles, Quote, Microscope,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import DemoSlideshow from "../components/DemoSlideshow";
 
 const features = [
   { icon: ScanLine, title: "AI Plant Scanner", desc: "Snap a photo and instantly identify your plant, its health, and what it needs next." },
-  { icon: Stethoscope, title: "AI Plant Doctor", desc: "Diagnose yellow leaves, pests, disease, over & underwatering with a clear fix plan." },
+  { icon: Microscope, title: "CropLab Intelligence", desc: "Detect GMO likelihood, variety, quality grade, freshness and contamination from one photo." },
+  { icon: Stethoscope, title: "AI Plant Doctor", desc: "Diagnose issues with Dr. Sage — who reads your fix plan aloud in a natural voice." },
   { icon: BookOpen, title: "Plant Encyclopedia", desc: "Sunlight, water, soil, nutrients, companions and seasonal tags for every plant." },
   { icon: FlaskConical, title: "Nutrition Advisor", desc: "The right fertilizer, compost and organic fixes — and where to buy them nearby." },
   { icon: Sprout, title: "My Garden", desc: "Track every plant with growth stages, health scores, watering schedules and notes." },

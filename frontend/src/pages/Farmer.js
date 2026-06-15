@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { PageHeader } from "../components/ui-bits";
 import FarmSimulator from "../components/FarmSimulator";
+import FarmEnterprise from "../components/FarmEnterprise";
 
 const TABS = [
   { id: "overview", label: "Fields", icon: Activity },
@@ -18,6 +19,7 @@ const TABS = [
   { id: "simulator", label: "Season Simulator", icon: Sparkles },
   { id: "connectivity", label: "Satellite & Offline", icon: Satellite },
   { id: "market", label: "Market", icon: TrendingUp },
+  { id: "enterprise", label: "Enterprise", icon: Building2 },
 ];
 
 const statusStyle = {

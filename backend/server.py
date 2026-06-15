@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field, ConfigDict, BeforeValidator, EmailStr
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
-from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS, SIM_CROPS
+from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS, SIM_CROPS, ENTERPRISE
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -325,6 +325,10 @@ class GardenPlantUpdate(BaseModel):
 
 
 class ScanInput(BaseModel):
+    image_base64: str
+
+
+class CropLabInput(BaseModel):
     image_base64: str
 
 
@@ -669,6 +673,40 @@ async def ai_scan(payload: ScanInput, user: dict = Depends(get_current_user)):
     return data
 
 
+CROP_LAB_SYSTEM = (
+    "You are AGROPal CropLab, an advanced AI crop-intelligence vision system used by farms, packers and "
+    "agribusiness for quality and authenticity screening. Analyze the produce/plant photo and respond with "
+    "ONLY a JSON object, no prose. Keys: "
+    "species (string), variety (likely cultivar/variety, string), confidence (integer 0-100), "
+    "gmo_assessment (object with: likelihood one of [Unlikely, Possible, Likely, Indeterminate], "
+    "confidence integer 0-100, reasoning string), "
+    "organic_likelihood (one of [Low, Medium, High]), "
+    "quality_grade (one of [Premium, Grade A, Grade B, Grade C]), "
+    "ripeness (string), freshness_score (integer 0-100), shelf_life_days (integer), "
+    "contamination_risk (one of [Low, Moderate, High]), "
+    "defects (array of short strings, [] if none), "
+    "nutrition_highlights (array of short strings), "
+    "market_value_note (string, one sentence), "
+    "disclaimer (string: note GMO/organic status from a photo is an AI estimate, not a certified lab test). "
+    "Base GMO/organic estimates on visible morphology, uniformity and commercial-variety knowledge; be honest about uncertainty."
+)
+
+
+@api_router.post("/ai/crop-lab")
+async def ai_crop_lab(payload: CropLabInput, user: dict = Depends(get_current_user)):
+    data = await call_ai_json(
+        CROP_LAB_SYSTEM,
+        "Run a full crop-intelligence analysis on this produce/plant photo: identify species & variety, "
+        "estimate GMO likelihood, organic likelihood, quality grade, ripeness, freshness, contamination "
+        "risk and nutrition. Return the JSON only.",
+        image_base64=payload.image_base64,
+    )
+    await db.crop_lab.insert_one({
+        "user_id": user["id"], "result": data, "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    return data
+
+
 @api_router.post("/ai/doctor")
 async def ai_doctor(payload: DoctorInput, user: dict = Depends(get_current_user)):
     prompt = f"Plant: {payload.plant_name or 'unknown'}. Symptoms described: {payload.symptoms or 'see photo'}. Diagnose and return JSON only."
@@ -765,6 +803,11 @@ async def farm_overview(user: dict = Depends(get_current_user)):
 @api_router.get("/farm/market")
 async def farm_market(user: dict = Depends(get_current_user)):
     return MARKET
+
+
+@api_router.get("/farm/enterprise")
+async def farm_enterprise(user: dict = Depends(get_current_user)):
+    return ENTERPRISE
 
 
 @api_router.get("/farm/offline-recommendations")

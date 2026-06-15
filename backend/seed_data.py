@@ -413,3 +413,46 @@ SIM_CROPS = {
     "Tomatoes": {"emoji": "🍅", "water_need": 1.8, "base_yield": 35.0, "price": 180, "opt_moist": [35, 50]},
     "Rice":     {"emoji": "🍚", "water_need": 2.4, "base_yield": 8.0,  "price": 410, "opt_moist": [45, 60]},
 }
+
+# Enterprise / large-scale operations data (multi-region farm network)
+ENTERPRISE = {
+    "org": "AGROPal Enterprise Network",
+    "kpis": {
+        "farms": 1240,
+        "total_acres": 486000,
+        "growers": 3800,
+        "regions": 14,
+        "water_saved_m_gal": 2140,
+        "co2_credits_tons": 58200,
+        "carbon_revenue_usd": 1280000,
+        "avg_yield_uplift_pct": 21,
+    },
+    "regions": [
+        {"name": "Midwest Plains", "farms": 410, "acres": 182000, "health": 88, "crop": "Corn / Soy", "yield_index": 118},
+        {"name": "Central Valley", "farms": 268, "acres": 96000, "health": 84, "crop": "Tomato / Almond", "yield_index": 122},
+        {"name": "Great Lakes", "farms": 192, "acres": 71000, "health": 81, "crop": "Wheat / Dairy", "yield_index": 109},
+        {"name": "Delta South", "farms": 221, "acres": 84000, "health": 76, "crop": "Rice / Cotton", "yield_index": 104},
+        {"name": "Pacific NW", "farms": 149, "acres": 53000, "health": 90, "crop": "Orchard / Berry", "yield_index": 126},
+    ],
+    "carbon_trend": [
+        {"month": "Jan", "credits": 6200, "revenue": 132000},
+        {"month": "Feb", "credits": 7100, "revenue": 151000},
+        {"month": "Mar", "credits": 8400, "revenue": 182000},
+        {"month": "Apr", "credits": 9600, "revenue": 211000},
+        {"month": "May", "credits": 11200, "revenue": 248000},
+        {"month": "Jun", "credits": 12800, "revenue": 286000},
+    ],
+    "supply_chain": [
+        {"stage": "Field Harvest", "status": "On track", "throughput": "4,200 t/wk", "icon": "sprout"},
+        {"stage": "Cold Storage", "status": "92% capacity", "throughput": "18 hubs", "icon": "snowflake"},
+        {"stage": "Processing", "status": "On track", "throughput": "3,900 t/wk", "icon": "factory"},
+        {"stage": "Logistics", "status": "2 delays", "throughput": "640 trucks", "icon": "truck"},
+        {"stage": "Retail / Export", "status": "On track", "throughput": "26 buyers", "icon": "store"},
+    ],
+    "fleet": [
+        {"unit": "Autonomous Tractors", "active": 84, "total": 96, "util": 87},
+        {"unit": "Harvesters", "active": 38, "total": 52, "util": 73},
+        {"unit": "Irrigation Pivots", "active": 410, "total": 430, "util": 95},
+        {"unit": "Scout Drones", "active": 120, "total": 140, "util": 86},
+    ],
+}

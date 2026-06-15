@@ -1,10 +1,11 @@
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { Leaf, ScanLine, BookOpen, Stethoscope, FlaskConical, Sprout, MapPin, BarChart3, Tractor, LogOut, Menu, X } from "lucide-react";
+import { Leaf, ScanLine, BookOpen, Stethoscope, FlaskConical, Sprout, MapPin, BarChart3, Tractor, LogOut, Menu, X, Microscope } from "lucide-react";
 
 const links = [
   { to: "/app/scanner", label: "Scanner", icon: ScanLine },
+  { to: "/app/croplab", label: "CropLab", icon: Microscope },
   { to: "/app/encyclopedia", label: "Encyclopedia", icon: BookOpen },
   { to: "/app/doctor", label: "Plant Doctor", icon: Stethoscope },
   { to: "/app/nutrition", label: "Nutrition", icon: FlaskConical },

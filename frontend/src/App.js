@@ -11,6 +11,7 @@ import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import Deck from "./pages/Deck";
 import Scanner from "./pages/Scanner";
+import CropLab from "./pages/CropLab";
 import Encyclopedia from "./pages/Encyclopedia";
 import Doctor from "./pages/Doctor";
 import Nutrition from "./pages/Nutrition";
@@ -40,6 +41,7 @@ function App() {
             >
               <Route index element={<Navigate to="/app/garden" replace />} />
               <Route path="scanner" element={<Scanner />} />
+              <Route path="croplab" element={<CropLab />} />
               <Route path="encyclopedia" element={<Encyclopedia />} />
               <Route path="doctor" element={<Doctor />} />
               <Route path="nutrition" element={<Nutrition />} />
