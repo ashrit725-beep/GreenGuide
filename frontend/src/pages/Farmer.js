@@ -1,8 +1,8 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Tractor, Droplets, Sprout, Satellite, TrendingUp, TrendingDown, Loader2, Wifi, WifiOff,
   CheckCircle2, AlertTriangle, Activity, Leaf, Gauge, CloudRain, RadioTower, Send, Building2,
-  Home, Users, ArrowUpRight, Sparkles, Signal, Globe2, Clock, Database,
+  Home, Users, ArrowUpRight, Sparkles, Signal, Globe2, Clock, Database, Plus, Trash2, X,
 } from "lucide-react";
 import {
   LineChart, Line, ComposedChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -50,10 +50,14 @@ export default function Farmer() {
   const [data, setData] = useState(null);
   const [market, setMarket] = useState([]);
 
-  useEffect(() => {
-    api.get("/farm/overview").then((r) => setData(r.data));
-    api.get("/farm/market").then((r) => setMarket(r.data));
+  const loadOverview = useCallback(() => {
+    return api.get("/farm/overview").then((r) => setData(r.data));
   }, []);
+
+  useEffect(() => {
+    loadOverview();
+    api.get("/farm/market").then((r) => setMarket(r.data));
+  }, [loadOverview]);
 
   return (
     <div>
@@ -107,8 +111,8 @@ export default function Farmer() {
         <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : (
         <>
-          {tab === "overview" && <Overview fields={data.fields} />}
-          {tab === "irrigation" && <Irrigation fields={data.fields} />}
+          {tab === "overview" && <Overview fields={data.fields} reload={loadOverview} />}
+          {tab === "irrigation" && <Irrigation fields={data.fields} reload={loadOverview} />}
           {tab === "simulator" && <FarmSimulator />}
           {tab === "connectivity" && <Connectivity />}
           {tab === "market" && <Market market={market} />}
@@ -161,65 +165,163 @@ function Kpi({ label, value, highlight }) {
 }
 
 /* ---------------- Overview ---------------- */
-function Overview({ fields }) {
+const STAGES = ["Seedling", "Vegetative", "Tasseling", "Flowering", "Fruiting", "Grain Fill", "Mature"];
+
+function Overview({ fields, reload }) {
   const moistureColor = (m) => (m >= 30 ? "bg-chart-1" : m >= 22 ? "bg-accent" : "bg-destructive");
   const chartData = fields.map((f) => ({ name: f.name, Yield: f.yield_forecast_tons, Health: f.health, NDVI: Math.round(f.ndvi * 100) }));
+  const [showAdd, setShowAdd] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ name: "", crop: "Corn", emoji: "🌽", area_acres: 80, growth_stage: "Vegetative", soil_moisture: 35, health: 80 });
+
+  const addField = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.post("/farm/fields", { ...form, area_acres: Number(form.area_acres) });
+      await reload();
+      setShowAdd(false);
+      setForm({ name: "", crop: "Corn", emoji: "🌽", area_acres: 80, growth_stage: "Vegetative", soil_moisture: 35, health: 80 });
+      toast.success("Field added to your farm 🌾");
+    } catch {
+      toast.error("Couldn't add the field.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeField = async (f) => {
+    try {
+      await api.delete(`/farm/fields/${f.id}`);
+      await reload();
+      toast.success(`${f.name} removed`);
+    } catch {
+      toast.error("Couldn't remove the field.");
+    }
+  };
+
   return (
     <div data-testid="farm-overview" className="space-y-6">
-      <div className="bg-card rounded-2xl border border-border p-6">
-        <h3 className="font-serif text-xl font-semibold mb-1">Field analytics</h3>
-        <p className="text-sm text-muted-foreground mb-4">Yield forecast (tons) vs. crop health &amp; satellite vegetation index per field</p>
-        <ResponsiveContainer width="100%" height={260}>
-          <ComposedChart data={chartData} margin={{ left: -10, right: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(42 14% 87%)" vertical={false} />
-            <XAxis dataKey="name" stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
-            <YAxis stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid hsl(42 14% 87%)" }} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="Yield" fill="hsl(103 23% 33%)" radius={[6, 6, 0, 0]} barSize={36} />
-            <Line type="monotone" dataKey="Health" stroke="hsl(30 42% 60%)" strokeWidth={2.5} dot={{ r: 3 }} />
-            <Line type="monotone" dataKey="NDVI" stroke="hsl(140 35% 38%)" strokeWidth={2} strokeDasharray="5 3" dot={false} />
-          </ComposedChart>
-        </ResponsiveContainer>
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-serif text-2xl font-semibold">Your fields</h3>
+          <p className="text-sm text-muted-foreground">{fields.length} field{fields.length !== 1 ? "s" : ""} · live, editable &amp; saved to your account</p>
+        </div>
+        <button
+          onClick={() => setShowAdd(true)}
+          data-testid="field-add-btn"
+          className="bg-primary text-primary-foreground rounded-full px-5 py-2.5 text-sm font-medium hover:bg-primary/90 transition-all duration-300 flex items-center gap-2"
+        >
+          <Plus className="h-4 w-4" strokeWidth={1.5} /> Add field
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {fields.map((f, i) => (
-          <div key={f.id} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-3xl">{f.emoji}</span>
-                <div>
-                  <h3 className="font-serif text-2xl font-semibold">{f.name}</h3>
-                  <p className="text-sm text-muted-foreground">{f.crop} · {f.area_acres} acres · {f.growth_stage}</p>
+      {fields.length > 0 && (
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <h3 className="font-serif text-xl font-semibold mb-1">Field analytics</h3>
+          <p className="text-sm text-muted-foreground mb-4">Yield forecast (tons) vs. crop health &amp; satellite vegetation index per field</p>
+          <ResponsiveContainer width="100%" height={260}>
+            <ComposedChart data={chartData} margin={{ left: -10, right: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(42 14% 87%)" vertical={false} />
+              <XAxis dataKey="name" stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
+              <YAxis stroke="hsl(100 7% 38%)" fontSize={12} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid hsl(42 14% 87%)" }} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="Yield" fill="hsl(103 23% 33%)" radius={[6, 6, 0, 0]} barSize={36} />
+              <Line type="monotone" dataKey="Health" stroke="hsl(30 42% 60%)" strokeWidth={2.5} dot={{ r: 3 }} />
+              <Line type="monotone" dataKey="NDVI" stroke="hsl(140 35% 38%)" strokeWidth={2} strokeDasharray="5 3" dot={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {fields.length === 0 ? (
+        <div className="text-center py-16 bg-card rounded-2xl border border-dashed border-border">
+          <Sprout className="h-12 w-12 mx-auto mb-4 text-secondary animate-sway" strokeWidth={1.5} />
+          <p className="font-serif text-2xl font-semibold">No fields yet</p>
+          <p className="text-muted-foreground mt-2">Add your first field to start managing your farm.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {fields.map((f, i) => (
+            <div key={f.id} data-testid={`field-card-${i}`} style={{ animationDelay: `${i * 50}ms` }} className="bg-card rounded-2xl border border-border p-6 animate-float-up hover:shadow-lg transition-all duration-300">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl">{f.emoji}</span>
+                  <div>
+                    <h3 className="font-serif text-2xl font-semibold">{f.name}</h3>
+                    <p className="text-sm text-muted-foreground">{f.crop} · {f.area_acres} acres · {f.growth_stage}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
+                  <button onClick={() => removeField(f)} data-testid={`field-delete-${i}`} className="text-muted-foreground hover:text-destructive transition-colors">
+                    <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
                 </div>
               </div>
-              <span className={`text-xs font-semibold rounded-full px-3 py-1 ${statusStyle[f.status]}`}>{f.status}</span>
-            </div>
 
-            <div className="grid grid-cols-3 gap-3 mt-5">
-              <Metric icon={Leaf} label="Health" value={`${f.health}%`} />
-              <Metric icon={Satellite} label="NDVI" value={f.ndvi} />
-              <Metric icon={Sprout} label="Yield" value={`${f.yield_forecast_tons}t`} />
-            </div>
-
-            <div className="mt-5">
-              <div className="flex items-center justify-between text-sm mb-1.5">
-                <span className="text-muted-foreground flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} /> Soil moisture</span>
-                <span className="font-medium">{f.soil_moisture}%</span>
+              <div className="grid grid-cols-3 gap-3 mt-5">
+                <Metric icon={Leaf} label="Health" value={`${f.health}%`} />
+                <Metric icon={Satellite} label="NDVI" value={f.ndvi} />
+                <Metric icon={Sprout} label="Yield" value={`${f.yield_forecast_tons}t`} />
               </div>
-              <div className="h-2 rounded-full bg-muted overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-500 ${moistureColor(f.soil_moisture)}`} style={{ width: `${f.soil_moisture}%` }} />
+
+              <div className="mt-5">
+                <div className="flex items-center justify-between text-sm mb-1.5">
+                  <span className="text-muted-foreground flex items-center gap-1.5"><Droplets className="h-4 w-4" strokeWidth={1.5} /> Soil moisture</span>
+                  <span className="font-medium">{f.soil_moisture}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-muted overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-500 ${moistureColor(f.soil_moisture)}`} style={{ width: `${f.soil_moisture}%` }} />
+                </div>
+              </div>
+
+              <div className="mt-4 bg-primary/5 rounded-xl p-3 flex items-start gap-2">
+                <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
+                <p className="text-sm text-foreground/80">{f.ai_note}</p>
               </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            <div className="mt-4 bg-primary/5 rounded-xl p-3 flex items-start gap-2">
-              <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" strokeWidth={1.5} />
-              <p className="text-sm text-foreground/80">{f.ai_note}</p>
+      {showAdd && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setShowAdd(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={addField} data-testid="field-add-modal" className="bg-card w-full max-w-md rounded-t-3xl sm:rounded-3xl p-8 animate-float-up max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="font-serif text-2xl font-semibold">Add a field</h2>
+              <button type="button" onClick={() => setShowAdd(false)}><X className="h-5 w-5" /></button>
             </div>
-          </div>
-        ))}
-      </div>
+            <div className="space-y-4">
+              <div className="flex gap-3">
+                <input value={form.emoji} onChange={(e) => setForm({ ...form, emoji: e.target.value })} maxLength={2} className="w-16 text-center text-2xl rounded-xl border border-border bg-card py-2" />
+                <input data-testid="field-form-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder="Field name (e.g. North Field)" className="flex-1 rounded-xl border border-border bg-card px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input value={form.crop} onChange={(e) => setForm({ ...form, crop: e.target.value })} placeholder="Crop" className="rounded-xl border border-border bg-card px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                <input type="number" min="1" value={form.area_acres} onChange={(e) => setForm({ ...form, area_acres: e.target.value })} placeholder="Acres" className="rounded-xl border border-border bg-card px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {STAGES.map((s) => (
+                  <button type="button" key={s} onClick={() => setForm({ ...form, growth_stage: s })} className={`text-xs rounded-full px-3 py-1.5 border transition-all ${form.growth_stage === s ? "bg-primary text-primary-foreground border-primary" : "border-border"}`}>{s}</button>
+                ))}
+              </div>
+              <div>
+                <label className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Soil moisture: {form.soil_moisture}%</label>
+                <input type="range" min="5" max="60" value={form.soil_moisture} onChange={(e) => setForm({ ...form, soil_moisture: Number(e.target.value) })} className="w-full accent-[#4A6741]" />
+              </div>
+              <div>
+                <label className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Crop health: {form.health}%</label>
+                <input type="range" min="20" max="100" value={form.health} onChange={(e) => setForm({ ...form, health: Number(e.target.value) })} className="w-full accent-[#4A6741]" />
+              </div>
+              <button type="submit" disabled={saving} data-testid="field-form-submit" className="w-full bg-primary text-primary-foreground rounded-full py-3 font-medium hover:bg-primary/90 transition-all flex items-center justify-center gap-2 disabled:opacity-60">
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />} Add field
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

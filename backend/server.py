@@ -779,25 +779,152 @@ async def ai_tts(payload: TTSInput, user: dict = Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 # Farm Command Center routes
 # ---------------------------------------------------------------------------
+def _field_status(soil_moisture: int, health: int) -> str:
+    if soil_moisture < 22:
+        return "Needs Water"
+    if health < 60:
+        return "Alert"
+    return "Optimal"
+
+
+def _field_note(soil_moisture: int, health: int) -> str:
+    if soil_moisture < 22:
+        return f"Soil moisture low at {soil_moisture}% — schedule irrigation within 24h to protect yield."
+    if soil_moisture > 55:
+        return f"Soil saturated at {soil_moisture}% — hold irrigation to avoid waterlogging and runoff."
+    if health < 60:
+        return "Crop health below target — scout for pests or nutrient deficiency."
+    return "Conditions optimal — maintain the current irrigation and nutrition schedule."
+
+
+def _derive_field(doc: dict) -> dict:
+    doc["status"] = _field_status(doc["soil_moisture"], doc["health"])
+    doc["ndvi"] = round(min(0.9, doc["health"] / 100 * 0.9), 2)
+    doc["yield_forecast_tons"] = round(doc["area_acres"] * (doc["health"] / 100) * 3.2)
+    doc["ai_note"] = _field_note(doc["soil_moisture"], doc["health"])
+    return doc
+
+
+async def _ensure_fields(user_id: str):
+    if await db.farm_fields.count_documents({"user_id": user_id}) == 0:
+        now = datetime.now(timezone.utc).isoformat()
+        docs = []
+        for idx, f in enumerate(FARM_FIELDS):
+            d = {k: v for k, v in f.items() if k != "id"}
+            d.update({"user_id": user_id, "order": idx, "created_at": now})
+            docs.append(d)
+        if docs:
+            await db.farm_fields.insert_many(docs)
+
+
+async def _list_fields(user_id: str):
+    await _ensure_fields(user_id)
+    docs = await db.farm_fields.find({"user_id": user_id}).sort("order", 1).to_list(200)
+    out = []
+    for d in docs:
+        d["id"] = str(d.pop("_id"))
+        d.pop("user_id", None)
+        out.append(d)
+    return out
+
+
 @api_router.get("/farm/overview")
 async def farm_overview(user: dict = Depends(get_current_user)):
-    fields = FARM_FIELDS
-    total_acres = sum(f["area_acres"] for f in fields)
-    avg_health = round(sum(f["health"] for f in fields) / len(fields))
-    yield_total = sum(f["yield_forecast_tons"] for f in fields)
+    fields = await _list_fields(user["id"])
+    n = len(fields) or 1
     alerts = [f for f in fields if f["status"] in ("Alert", "Needs Water")]
     return {
-        "farm_name": "Green Valley Farms",
+        "farm_name": "My Farm",
         "fields": fields,
         "kpis": {
-            "total_acres": total_acres,
-            "avg_health": avg_health,
-            "yield_forecast_tons": yield_total,
+            "total_acres": sum(f["area_acres"] for f in fields),
+            "avg_health": round(sum(f["health"] for f in fields) / n),
+            "yield_forecast_tons": sum(f["yield_forecast_tons"] for f in fields),
             "active_alerts": len(alerts),
             "water_saved_pct": 37,
             "labor_saved_pct": 28,
         },
     }
+
+
+@api_router.get("/farm/fields")
+async def list_farm_fields(user: dict = Depends(get_current_user)):
+    return await _list_fields(user["id"])
+
+
+class FieldInput(BaseModel):
+    name: str
+    crop: str = "Mixed"
+    emoji: str = "🌾"
+    area_acres: int = 40
+    growth_stage: str = "Vegetative"
+    soil_moisture: int = 35
+    health: int = 80
+    soil_temp_f: int = 72
+
+
+class FieldUpdate(BaseModel):
+    name: Optional[str] = None
+    crop: Optional[str] = None
+    emoji: Optional[str] = None
+    area_acres: Optional[int] = None
+    growth_stage: Optional[str] = None
+    soil_moisture: Optional[int] = None
+    health: Optional[int] = None
+    soil_temp_f: Optional[int] = None
+
+
+@api_router.post("/farm/fields")
+async def create_farm_field(payload: FieldInput, user: dict = Depends(get_current_user)):
+    await _ensure_fields(user["id"])
+    last = await db.farm_fields.find({"user_id": user["id"]}).sort("order", -1).limit(1).to_list(1)
+    order = (last[0]["order"] + 1) if last else 0
+    doc = {
+        "user_id": user["id"],
+        "name": payload.name,
+        "crop": payload.crop,
+        "emoji": payload.emoji,
+        "area_acres": max(1, min(100000, payload.area_acres)),
+        "growth_stage": payload.growth_stage,
+        "soil_moisture": max(5, min(60, payload.soil_moisture)),
+        "health": max(20, min(100, payload.health)),
+        "soil_temp_f": payload.soil_temp_f,
+        "yield_vs_avg_pct": 0,
+        "last_irrigated": "—",
+        "order": order,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _derive_field(doc)
+    res = await db.farm_fields.insert_one(doc)
+    doc["id"] = str(res.inserted_id)
+    doc.pop("user_id", None)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.put("/farm/fields/{field_id}")
+async def update_farm_field(field_id: str, payload: FieldUpdate, user: dict = Depends(get_current_user)):
+    field = await db.farm_fields.find_one({"_id": ObjectId(field_id), "user_id": user["id"]})
+    if not field:
+        raise HTTPException(status_code=404, detail="Field not found")
+    field.update({k: v for k, v in payload.model_dump().items() if v is not None})
+    field["soil_moisture"] = max(5, min(60, field["soil_moisture"]))
+    field["health"] = max(20, min(100, field["health"]))
+    field["area_acres"] = max(1, min(100000, field["area_acres"]))
+    _derive_field(field)
+    field.pop("_id", None)
+    await db.farm_fields.update_one({"_id": ObjectId(field_id)}, {"$set": field})
+    field["id"] = field_id
+    field.pop("user_id", None)
+    return field
+
+
+@api_router.delete("/farm/fields/{field_id}")
+async def delete_farm_field(field_id: str, user: dict = Depends(get_current_user)):
+    res = await db.farm_fields.delete_one({"_id": ObjectId(field_id), "user_id": user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Field not found")
+    return {"ok": True}
 
 
 @api_router.get("/farm/market")
@@ -837,17 +964,23 @@ class IrrigateInput(BaseModel):
 
 @api_router.post("/farm/irrigate")
 async def irrigate(payload: IrrigateInput, user: dict = Depends(get_current_user)):
-    field = next((f for f in FARM_FIELDS if f["id"] == payload.field_id), None)
+    field = await db.farm_fields.find_one({"_id": ObjectId(payload.field_id), "user_id": user["id"]})
     if not field:
         raise HTTPException(status_code=404, detail="Field not found")
     added = int(payload.inches * 18)
     new_moisture = min(60, field["soil_moisture"] + added)
     gallons = int(payload.inches * field["area_acres"] * 27154)
+    status = _field_status(new_moisture, field["health"])
+    note = _field_note(new_moisture, field["health"])
+    await db.farm_fields.update_one(
+        {"_id": ObjectId(payload.field_id)},
+        {"$set": {"soil_moisture": new_moisture, "status": status, "ai_note": note, "last_irrigated": "just now"}},
+    )
     return {
         "field_id": payload.field_id,
         "new_soil_moisture": new_moisture,
         "water_used_gal": gallons,
-        "message": f"Smart irrigation queued for {field['name']}: {payload.inches}\" precisely where sensors show deficit.",
+        "message": f"Smart irrigation applied to {field['name']}: {payload.inches}\" precisely where sensors show deficit.",
     }
 
 
