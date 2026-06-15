@@ -1,72 +1,499 @@
-from fastapi import FastAPI, APIRouter
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
+import os
+import json
+import re
+import logging
+import secrets
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional, Annotated, Any
+
+import bcrypt
+import jwt
+from bson import ObjectId
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Depends
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field, ConfigDict, BeforeValidator, EmailStr
+
+from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+
+from seed_data import PLANTS, STORES
+
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+JWT_SECRET = os.environ['JWT_SECRET']
+JWT_ALGORITHM = "HS256"
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
+AI_PROVIDER = os.environ.get('DEFAULT_AI_PROVIDER', 'gemini')
+AI_MODEL = os.environ.get('DEFAULT_AI_MODEL', 'gemini-3.1-pro-preview')
 
-# Create a router with the /api prefix
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger("agropal")
+
+app = FastAPI(title="AGROPal API")
 api_router = APIRouter(prefix="/api")
 
+# ---------------------------------------------------------------------------
+# Mongo helpers
+# ---------------------------------------------------------------------------
+PyObjectId = Annotated[str, BeforeValidator(lambda v: str(v) if isinstance(v, ObjectId) else v)]
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class BaseDocument(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
+    id: Optional[PyObjectId] = Field(default=None, alias="_id")
 
-# Add your routes to the router instead of directly to app
+    @classmethod
+    def from_mongo(cls, doc: dict):
+        if not doc:
+            return None
+        return cls(**doc)
+
+    def to_mongo(self) -> dict:
+        data = self.model_dump(by_alias=True, exclude_none=True)
+        data.pop("_id", None)
+        return data
+
+
+# ---------------------------------------------------------------------------
+# Auth utilities
+# ---------------------------------------------------------------------------
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+
+
+def create_access_token(user_id: str, email: str) -> str:
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "exp": datetime.now(timezone.utc) + timedelta(days=7),
+        "type": "access",
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+async def get_current_user(request: Request) -> dict:
+    token = request.cookies.get("access_token")
+    if not token:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:]
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
+        if not user:
+            raise HTTPException(status_code=401, detail="User not found")
+        user["id"] = str(user.pop("_id"))
+        user.pop("password_hash", None)
+        return user
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
+# ---------------------------------------------------------------------------
+# Pydantic models
+# ---------------------------------------------------------------------------
+class RegisterInput(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+
+
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class GardenPlantInput(BaseModel):
+    name: str
+    species: Optional[str] = ""
+    emoji: Optional[str] = "🌱"
+    growth_stage: Optional[str] = "Seedling"
+    health_score: Optional[int] = 80
+    watering_schedule: Optional[str] = "Every 3 days"
+    notes: Optional[str] = ""
+    image: Optional[str] = None
+    next_water: Optional[str] = None
+
+
+class GardenPlantUpdate(BaseModel):
+    name: Optional[str] = None
+    species: Optional[str] = None
+    emoji: Optional[str] = None
+    growth_stage: Optional[str] = None
+    health_score: Optional[int] = None
+    watering_schedule: Optional[str] = None
+    notes: Optional[str] = None
+    next_water: Optional[str] = None
+
+
+class ScanInput(BaseModel):
+    image_base64: str
+
+
+class DoctorInput(BaseModel):
+    symptoms: str = ""
+    plant_name: str = ""
+    image_base64: Optional[str] = None
+
+
+class NutritionInput(BaseModel):
+    plant_name: str
+    soil_type: Optional[str] = ""
+    goal: Optional[str] = "healthy growth"
+
+
+class ChatInput(BaseModel):
+    message: str
+    session_id: str
+    plant_context: Optional[str] = ""
+
+
+# ---------------------------------------------------------------------------
+# AI helpers
+# ---------------------------------------------------------------------------
+def _extract_json(text: str) -> Any:
+    """Pull the first JSON object out of an LLM response."""
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    candidate = fenced.group(1) if fenced else None
+    if candidate is None:
+        brace = re.search(r"\{.*\}", text, re.DOTALL)
+        candidate = brace.group(0) if brace else None
+    if candidate is None:
+        return None
+    try:
+        return json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+
+
+async def call_ai_json(system_message: str, prompt: str, image_base64: Optional[str] = None) -> dict:
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=503, detail="AI service not configured")
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"agropal-{secrets.token_hex(6)}",
+        system_message=system_message,
+    ).with_model(AI_PROVIDER, AI_MODEL)
+
+    file_contents = None
+    if image_base64:
+        clean = image_base64.split(",", 1)[1] if image_base64.startswith("data:") else image_base64
+        file_contents = [ImageContent(image_base64=clean)]
+
+    user_msg = UserMessage(text=prompt, file_contents=file_contents)
+    try:
+        response = await chat.send_message(user_msg)
+    except Exception as e:  # noqa: BLE001
+        logger.exception("AI call failed")
+        raise HTTPException(status_code=502, detail=f"AI request failed: {e}")
+
+    data = _extract_json(response if isinstance(response, str) else str(response))
+    if data is None:
+        raise HTTPException(status_code=502, detail="AI returned an unparseable response")
+    return data
+
+
+async def call_ai_text(system_message: str, prompt: str, session_id: str) -> str:
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=503, detail="AI service not configured")
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=session_id,
+        system_message=system_message,
+    ).with_model(AI_PROVIDER, AI_MODEL)
+    try:
+        return await chat.send_message(UserMessage(text=prompt))
+    except Exception as e:  # noqa: BLE001
+        logger.exception("AI chat failed")
+        raise HTTPException(status_code=502, detail=f"AI request failed: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Auth routes
+# ---------------------------------------------------------------------------
+@api_router.post("/auth/register")
+async def register(payload: RegisterInput):
+    email = payload.email.lower()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=400, detail="Email already registered")
+    doc = {
+        "name": payload.name,
+        "email": email,
+        "password_hash": hash_password(payload.password),
+        "role": "user",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    result = await db.users.insert_one(doc)
+    uid = str(result.inserted_id)
+    token = create_access_token(uid, email)
+    return {"token": token, "user": {"id": uid, "name": payload.name, "email": email, "role": "user"}}
+
+
+@api_router.post("/auth/login")
+async def login(payload: LoginInput):
+    email = payload.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(payload.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    uid = str(user["_id"])
+    token = create_access_token(uid, email)
+    return {
+        "token": token,
+        "user": {"id": uid, "name": user.get("name"), "email": email, "role": user.get("role", "user")},
+    }
+
+
+@api_router.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return {"id": user["id"], "name": user.get("name"), "email": user.get("email"), "role": user.get("role", "user")}
+
+
+# ---------------------------------------------------------------------------
+# Encyclopedia + stores
+# ---------------------------------------------------------------------------
+@api_router.get("/plants")
+async def list_plants(search: str = "", season: str = "All", category: str = "All"):
+    results = PLANTS
+    if search:
+        s = search.lower()
+        results = [p for p in results if s in p["name"].lower() or s in p["scientific_name"].lower() or s in p["category"].lower()]
+    if season and season != "All":
+        results = [p for p in results if p["season"] == season]
+    if category and category != "All":
+        results = [p for p in results if p["category"] == category]
+    return results
+
+
+@api_router.get("/plants/{plant_id}")
+async def get_plant(plant_id: str):
+    plant = next((p for p in PLANTS if p["id"] == plant_id), None)
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    return plant
+
+
+@api_router.get("/stores")
+async def list_stores(supply: str = "All"):
+    if supply and supply != "All":
+        return [s for s in STORES if supply in s["supplies"]]
+    return STORES
+
+
+@api_router.get("/weather")
+async def weather():
+    return {
+        "location": "Riverside, CA",
+        "temp_f": 78,
+        "condition": "Partly Cloudy",
+        "humidity": 54,
+        "wind_mph": 8,
+        "rain_chance": 15,
+        "forecast": [
+            {"day": "Mon", "high": 80, "low": 61, "rain": 10, "icon": "sun"},
+            {"day": "Tue", "high": 77, "low": 60, "rain": 40, "icon": "cloud-rain"},
+            {"day": "Wed", "high": 74, "low": 58, "rain": 70, "icon": "cloud-rain"},
+            {"day": "Thu", "high": 79, "low": 60, "rain": 20, "icon": "cloud"},
+            {"day": "Fri", "high": 82, "low": 63, "rain": 5, "icon": "sun"},
+        ],
+        "watering_tip": "Rain is likely Wednesday — hold off on watering Tuesday evening to avoid overwatering and save water.",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Garden routes
+# ---------------------------------------------------------------------------
+@api_router.get("/garden")
+async def list_garden(user: dict = Depends(get_current_user)):
+    docs = await db.garden.find({"user_id": user["id"]}).sort("created_at", -1).to_list(500)
+    for d in docs:
+        d["id"] = str(d.pop("_id"))
+    return docs
+
+
+@api_router.post("/garden")
+async def add_garden_plant(payload: GardenPlantInput, user: dict = Depends(get_current_user)):
+    doc = payload.model_dump()
+    doc["user_id"] = user["id"]
+    doc["created_at"] = datetime.now(timezone.utc).isoformat()
+    result = await db.garden.insert_one(doc)
+    doc["id"] = str(result.inserted_id)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.put("/garden/{plant_id}")
+async def update_garden_plant(plant_id: str, payload: GardenPlantUpdate, user: dict = Depends(get_current_user)):
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.garden.update_one(
+        {"_id": ObjectId(plant_id), "user_id": user["id"]}, {"$set": updates}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    doc = await db.garden.find_one({"_id": ObjectId(plant_id)})
+    doc["id"] = str(doc.pop("_id"))
+    return doc
+
+
+@api_router.delete("/garden/{plant_id}")
+async def delete_garden_plant(plant_id: str, user: dict = Depends(get_current_user)):
+    result = await db.garden.delete_one({"_id": ObjectId(plant_id), "user_id": user["id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    return {"ok": True}
+
+
+@api_router.get("/impact")
+async def impact(user: dict = Depends(get_current_user)):
+    count = await db.garden.count_documents({"user_id": user["id"]})
+    docs = await db.garden.find({"user_id": user["id"]}).to_list(500)
+    avg_health = round(sum(d.get("health_score", 0) for d in docs) / count) if count else 0
+    base = max(count, 1)
+    return {
+        "plants_tracked": count,
+        "avg_health": avg_health,
+        "water_saved_gal": base * 124 + 60,
+        "food_grown_lbs": base * 8,
+        "compost_used_lbs": base * 15,
+        "fertilizer_reduced_pct": min(50, base * 6 + 8),
+        "co2_offset_lbs": base * 11,
+        "monthly_water": [
+            {"month": "Jan", "saved": base * 80, "used": base * 140},
+            {"month": "Feb", "saved": base * 95, "used": base * 130},
+            {"month": "Mar", "saved": base * 110, "used": base * 120},
+            {"month": "Apr", "saved": base * 130, "used": base * 110},
+            {"month": "May", "saved": base * 145, "used": base * 100},
+            {"month": "Jun", "saved": base * 160, "used": base * 95},
+        ],
+        "resource_breakdown": [
+            {"name": "Water Saved", "value": 40},
+            {"name": "Compost Used", "value": 28},
+            {"name": "Fertilizer Reduced", "value": 22},
+            {"name": "Food Grown", "value": 10},
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# AI routes
+# ---------------------------------------------------------------------------
+SCAN_SYSTEM = (
+    "You are AGROPal, an expert botanist and plant pathologist. Analyze the plant photo and "
+    "respond with ONLY a JSON object, no prose. Keys: plant_name (string), scientific_name (string), "
+    "confidence (integer 0-100), health_status (one of: Healthy, Mild Issues, Needs Attention, Critical), "
+    "issue_detected (string, 'None' if healthy), care_summary (string, one sentence), "
+    "next_steps (array of 3-5 short action strings)."
+)
+
+DOCTOR_SYSTEM = (
+    "You are AGROPal's AI Plant Doctor. Diagnose the plant problem from the symptoms and/or photo. "
+    "Respond with ONLY a JSON object. Keys: diagnosis (string), severity (one of: Low, Moderate, High), "
+    "likely_causes (array of strings), fix_plan (array of 4-6 clear step strings), "
+    "prevention (array of 2-4 strings), recommended_products (array of strings)."
+)
+
+NUTRITION_SYSTEM = (
+    "You are AGROPal's Nutrition Advisor. Given a plant and soil, recommend nutrition. "
+    "Respond with ONLY a JSON object. Keys: fertilizer (string), npk_ratio (string), compost (string), "
+    "soil_amendments (array of strings), organic_alternatives (array of strings), "
+    "schedule (string), where_to_buy (array of strings)."
+)
+
+CHAT_SYSTEM = (
+    "You are AGROPal, a warm, knowledgeable AI garden copilot. Give practical, encouraging gardening "
+    "advice about plant care, watering, soil, pests, fertilizer, and harvesting. Keep answers concise "
+    "and friendly. Use plain text, short paragraphs or bullet points."
+)
+
+
+@api_router.post("/ai/scan")
+async def ai_scan(payload: ScanInput, user: dict = Depends(get_current_user)):
+    data = await call_ai_json(
+        SCAN_SYSTEM,
+        "Identify this plant and assess its health from the photo. Return the JSON only.",
+        image_base64=payload.image_base64,
+    )
+    await db.scans.insert_one({
+        "user_id": user["id"], "result": data, "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    return data
+
+
+@api_router.post("/ai/doctor")
+async def ai_doctor(payload: DoctorInput, user: dict = Depends(get_current_user)):
+    prompt = f"Plant: {payload.plant_name or 'unknown'}. Symptoms described: {payload.symptoms or 'see photo'}. Diagnose and return JSON only."
+    data = await call_ai_json(DOCTOR_SYSTEM, prompt, image_base64=payload.image_base64)
+    return data
+
+
+@api_router.post("/ai/nutrition")
+async def ai_nutrition(payload: NutritionInput, user: dict = Depends(get_current_user)):
+    prompt = (
+        f"Plant: {payload.plant_name}. Current soil type: {payload.soil_type or 'unknown'}. "
+        f"Goal: {payload.goal}. Recommend nutrition and return JSON only."
+    )
+    data = await call_ai_json(NUTRITION_SYSTEM, prompt)
+    return data
+
+
+@api_router.post("/ai/chat")
+async def ai_chat(payload: ChatInput, user: dict = Depends(get_current_user)):
+    history = await db.chat_messages.find(
+        {"user_id": user["id"], "session_id": payload.session_id}
+    ).sort("created_at", 1).to_list(20)
+    context = ""
+    if payload.plant_context:
+        context += f"The user is asking about their plant: {payload.plant_context}.\n"
+    for m in history[-8:]:
+        context += f"{m['role'].capitalize()}: {m['content']}\n"
+    prompt = f"{context}User: {payload.message}\nAGROPal:"
+
+    reply = await call_ai_text(CHAT_SYSTEM, prompt, f"chat-{user['id']}-{payload.session_id}")
+
+    now = datetime.now(timezone.utc).isoformat()
+    await db.chat_messages.insert_many([
+        {"user_id": user["id"], "session_id": payload.session_id, "role": "user", "content": payload.message, "created_at": now},
+        {"user_id": user["id"], "session_id": payload.session_id, "role": "assistant", "content": reply, "created_at": now},
+    ])
+    return {"reply": reply}
+
+
+@api_router.get("/ai/chat/{session_id}")
+async def chat_history(session_id: str, user: dict = Depends(get_current_user)):
+    msgs = await db.chat_messages.find(
+        {"user_id": user["id"], "session_id": session_id}
+    ).sort("created_at", 1).to_list(200)
+    return [{"role": m["role"], "content": m["content"]} for m in msgs]
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "AGROPal API is growing 🌱"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
+# ---------------------------------------------------------------------------
+# App wiring
+# ---------------------------------------------------------------------------
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,12 +504,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+@app.on_event("startup")
+async def startup():
+    await db.users.create_index("email", unique=True)
+    admin_email = os.environ.get("ADMIN_EMAIL", "demo@agropal.com").lower()
+    admin_password = os.environ.get("ADMIN_PASSWORD", "demo1234")
+    existing = await db.users.find_one({"email": admin_email})
+    if existing is None:
+        await db.users.insert_one({
+            "name": "Demo Gardener",
+            "email": admin_email,
+            "password_hash": hash_password(admin_password),
+            "role": "admin",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        logger.info("Seeded admin user %s", admin_email)
+    elif not verify_password(admin_password, existing["password_hash"]):
+        await db.users.update_one({"email": admin_email}, {"$set": {"password_hash": hash_password(admin_password)}})
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
