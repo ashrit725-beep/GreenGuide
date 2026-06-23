@@ -4,7 +4,7 @@ import { Leaf, Phone, Mail, ArrowLeft, Send, MapPin, Sparkles, User } from "luci
 import { toast } from "sonner";
 
 const TEAM = [
-  { name: "Ashrit Talluri", role: "Founder & Builder", phone: "7706493107", email: "ashrit725@gmail.com" },
+  { name: "Ashrit Talluri", role: "Founder & Builder", phone: "7706493107", email: "aigreenguide@gmail.com" },
   { name: "Aadi Jaiswal", role: "Growth & Engagement Lead", phone: "(404) 922-7227" },
   { name: "Aditya Mirchandani", role: "Managing Director", phone: "(404) 855-1929" },
 ];
