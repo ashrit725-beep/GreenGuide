@@ -7,8 +7,8 @@ import { formatApiError } from "../lib/api";
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("demo@agropal.com");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -96,9 +96,6 @@ export default function Login() {
             <Link to="/register" data-testid="go-register-link" className="text-primary font-medium hover:underline">
               Create an account
             </Link>
-          </p>
-          <p className="mt-4 text-xs text-muted-foreground text-center bg-muted rounded-lg py-2 px-3">
-            Demo: demo@agropal.com / demo1234
           </p>
         </div>
       </div>
