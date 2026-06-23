@@ -52,7 +52,7 @@ export default function Login() {
             <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center">
               <Leaf className="h-5 w-5 text-primary-foreground" strokeWidth={1.5} />
             </div>
-            <span className="font-serif text-2xl font-semibold">AGROPal</span>
+            <span className="font-serif text-2xl font-semibold">GreenGuide</span>
           </Link>
 
           <h1 className="font-serif text-3xl font-semibold">Sign in</h1>

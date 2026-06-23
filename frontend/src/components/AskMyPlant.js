@@ -7,7 +7,7 @@ const SESSION = "default";
 export default function AskMyPlant() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([
-    { role: "assistant", content: "Hi! I'm your AGROPal copilot 🌱 Ask me anything about caring for your plants." },
+    { role: "assistant", content: "Hi! I'm your GreenGuide copilot 🌱 Ask me anything about caring for your plants." },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export default function AskMyPlant() {
         onClick={() => setOpen(!open)}
         data-testid="ask-plant-toggle"
         className="fixed bottom-24 right-6 z-[60] h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 hover:scale-105 transition-all duration-300"
-        aria-label="Ask AGROPal"
+        aria-label="Ask GreenGuide"
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" strokeWidth={1.5} />}
       </button>
@@ -52,7 +52,7 @@ export default function AskMyPlant() {
           <div className="flex items-center gap-2 px-4 py-3 bg-primary text-primary-foreground">
             <Leaf className="h-5 w-5" strokeWidth={1.5} />
             <div>
-              <p className="font-serif text-lg leading-none">AGROPal Copilot</p>
+              <p className="font-serif text-lg leading-none">GreenGuide Copilot</p>
               <p className="text-xs opacity-80">Garden & farm AI assistant</p>
             </div>
           </div>
@@ -69,7 +69,7 @@ export default function AskMyPlant() {
                 </div>
               </div>
             ))}
-            {loading && <div className="text-xs text-muted-foreground px-1">AGROPal is thinking…</div>}
+            {loading && <div className="text-xs text-muted-foreground px-1">GreenGuide is thinking…</div>}
             <div ref={endRef} />
           </div>
 

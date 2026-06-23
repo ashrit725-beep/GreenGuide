@@ -124,7 +124,7 @@ export default function FarmTasks() {
         <div className="text-center py-14 bg-card rounded-2xl border border-dashed border-border">
           <ClipboardList className="h-11 w-11 mx-auto mb-3 text-secondary" strokeWidth={1.5} />
           <p className="font-serif text-xl font-semibold">No tasks yet</p>
-          <p className="text-muted-foreground mt-1 text-sm">Add one above, or let AGROPal suggest tasks from your field conditions.</p>
+          <p className="text-muted-foreground mt-1 text-sm">Add one above, or let GreenGuide suggest tasks from your field conditions.</p>
         </div>
       ) : (
         <div className="space-y-2.5">

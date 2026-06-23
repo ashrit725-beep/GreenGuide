@@ -1,7 +1,7 @@
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { Leaf, ScanLine, BookOpen, Stethoscope, FlaskConical, Sprout, MapPin, BarChart3, Tractor, LogOut, Menu, X, Microscope } from "lucide-react";
+import { Leaf, ScanLine, BookOpen, Stethoscope, FlaskConical, Sprout, MapPin, BarChart3, Tractor, LogOut, Menu, X, Microscope, CloudRain } from "lucide-react";
 
 const links = [
   { to: "/app/scanner", label: "Scanner", icon: ScanLine },
@@ -10,6 +10,7 @@ const links = [
   { to: "/app/doctor", label: "Plant Doctor", icon: Stethoscope },
   { to: "/app/nutrition", label: "Nutrition", icon: FlaskConical },
   { to: "/app/garden", label: "My Garden", icon: Sprout },
+  { to: "/app/weather", label: "Weather", icon: CloudRain },
   { to: "/app/stores", label: "Stores", icon: MapPin },
   { to: "/app/impact", label: "Impact", icon: BarChart3 },
   { to: "/app/farmer", label: "Farm OS", icon: Tractor },
@@ -32,7 +33,7 @@ export default function Navbar() {
           <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center">
             <Leaf className="h-5 w-5 text-primary-foreground" strokeWidth={1.5} />
           </div>
-          <span className="font-serif text-2xl font-semibold text-foreground tracking-tight">AGROPal</span>
+          <span className="font-serif text-2xl font-semibold text-foreground tracking-tight">GreenGuide</span>
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1">

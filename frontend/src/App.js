@@ -18,6 +18,8 @@ import MyGarden from "./pages/MyGarden";
 import StoreFinder from "./pages/StoreFinder";
 import Impact from "./pages/Impact";
 import Farmer from "./pages/Farmer";
+import Weather from "./pages/Weather";
+import Contact from "./pages/Contact";
 
 function App() {
   return (
@@ -29,6 +31,7 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/verify" element={<VerifyEmail />} />
+            <Route path="/contact" element={<Contact />} />
             <Route
               path="/app"
               element={
@@ -46,6 +49,7 @@ function App() {
               <Route path="garden" element={<MyGarden />} />
               <Route path="stores" element={<StoreFinder />} />
               <Route path="impact" element={<Impact />} />
+              <Route path="weather" element={<Weather />} />
               <Route path="farmer" element={<Farmer />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

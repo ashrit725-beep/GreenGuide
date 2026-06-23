@@ -6,7 +6,7 @@ const slides = [
     icon: ScanLine,
     eyebrow: "Step 01 · See",
     title: "Scan a plant, get an instant diagnosis",
-    desc: "Point your camera at any crop or plant. AGROPal's vision AI identifies it, scores its health, and flags pests, disease or nutrient stress in seconds.",
+    desc: "Point your camera at any crop or plant. GreenGuide's vision AI identifies it, scores its health, and flags pests, disease or nutrient stress in seconds.",
     points: ["AI plant identification", "Health & issue detection", "Clear next-step actions"],
     image: "https://images.unsplash.com/photo-1536147210925-5cb7a7a4f9fe?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400",
   },
@@ -22,7 +22,7 @@ const slides = [
     icon: Satellite,
     eyebrow: "Step 03 · Connect",
     title: "Works even with no internet",
-    desc: "Lost cellular signal? Edge AI keeps running on-device, and AGROPal syncs imagery, soil and market data over a satellite uplink — so decisions never stop.",
+    desc: "Lost cellular signal? Edge AI keeps running on-device, and GreenGuide syncs imagery, soil and market data over a satellite uplink — so decisions never stop.",
     points: ["Offline-first edge AI", "Satellite data sync", "Auto-resume when online"],
     image: "https://images.unsplash.com/photo-1614730321146-b6fa6a46bcb4?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400",
   },
@@ -55,7 +55,7 @@ export default function DemoSlideshow() {
         <div className="max-w-2xl mb-12">
           <span className="text-xs tracking-[0.2em] uppercase font-bold text-accent">See it in action</span>
           <h2 className="font-serif text-3xl sm:text-5xl font-semibold mt-3 tracking-tight">Four steps from seed to sold.</h2>
-          <p className="mt-4 text-muted-foreground text-lg">A quick tour of how AGROPal helps you grow smarter — for backyards and broad acres alike.</p>
+          <p className="mt-4 text-muted-foreground text-lg">A quick tour of how GreenGuide helps you grow smarter — for backyards and broad acres alike.</p>
         </div>
 
         <div className="bg-card rounded-3xl border border-border overflow-hidden grid lg:grid-cols-2" data-testid="demo-slideshow">

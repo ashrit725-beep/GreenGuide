@@ -47,7 +47,7 @@ AI_MODEL = os.environ.get('DEFAULT_AI_MODEL', 'gemini-3.1-pro-preview')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("agropal")
 
-app = FastAPI(title="AGROPal API")
+app = FastAPI(title="GreenGuide API")
 api_router = APIRouter(prefix="/api")
 
 # ---------------------------------------------------------------------------
@@ -130,13 +130,13 @@ def _verification_email_html(name: str, code: str) -> str:
     <div style="background:#F9F8F6;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#2C332A">
       <div style="max-width:480px;margin:auto;background:#fff;border:1px solid #E4E2DC;border-radius:20px;overflow:hidden">
         <div style="background:#4A6741;padding:28px 32px;color:#fff">
-          <div style="font-size:24px;font-weight:700">🌱 AGROPal</div>
+          <div style="font-size:24px;font-weight:700">🌱 GreenGuide</div>
           <div style="opacity:.85;font-size:13px;margin-top:4px">Your AI garden &amp; farm copilot</div>
         </div>
         <div style="padding:32px">
           <p style="font-size:16px">Hi {name},</p>
           <p style="color:#5C6658;font-size:15px;line-height:1.6">
-            Welcome to AGROPal! Use the verification code below to confirm your email and start growing smarter.
+            Welcome to GreenGuide! Use the verification code below to confirm your email and start growing smarter.
           </p>
           <div style="margin:28px 0;text-align:center">
             <div style="display:inline-block;background:#F0EFEB;border:1px dashed #C49A6C;border-radius:14px;
@@ -153,9 +153,9 @@ def _verification_email_html(name: str, code: str) -> str:
 def _send_email_sync(to: str, subject: str, html: str):
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = f"AGROPal <{SMTP_FROM}>"
+    msg["From"] = f"GreenGuide <{SMTP_FROM}>"
     msg["To"] = to
-    msg.set_content("Your AGROPal verification code is included in this email (HTML view required).")
+    msg.set_content("Your GreenGuide verification code is included in this email (HTML view required).")
     msg.add_alternative(html, subtype="html")
     ctx = ssl.create_default_context()
     with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, context=ctx, timeout=20) as server:
@@ -192,7 +192,7 @@ async def create_and_send_code(email: str, name: str = "there") -> bool:
         }},
         upsert=True,
     )
-    return await send_email(email, "Your AGROPal verification code", _verification_email_html(name, code))
+    return await send_email(email, "Your GreenGuide verification code", _verification_email_html(name, code))
 
 
 # ---------------------------------------------------------------------------
@@ -551,7 +551,7 @@ _WEATHER_FALLBACK = {
     "source": "estimated",
 }
 
-_WEATHER_CACHE: dict = {"data": None, "ts": None}
+_WEATHER_CACHE: dict = {}
 
 
 def _wmo_icon(code: int) -> str:
@@ -583,11 +583,12 @@ def _wmo_condition(code: int) -> str:
 
 
 async def fetch_weather(lat: float = 36.7378, lon: float = -119.7871, location: str = "Fresno, CA") -> dict:
-    """Real 7-day forecast from Open-Meteo (free, no key). Cached 20 min, falls back to estimate."""
+    """Real 7-day forecast from Open-Meteo (free, no key). Cached 20 min per location, falls back to estimate."""
     now = datetime.now(timezone.utc)
-    cache = _WEATHER_CACHE
-    if cache["data"] and cache["ts"] and (now - cache["ts"]).total_seconds() < 1200:
-        return cache["data"]
+    key = (round(lat, 2), round(lon, 2))
+    cached = _WEATHER_CACHE.get(key)
+    if cached and (now - cached["ts"]).total_seconds() < 1200:
+        return cached["data"]
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             r = await client.get(
@@ -635,17 +636,61 @@ async def fetch_weather(lat: float = 36.7378, lon: float = -119.7871, location: 
             "watering_tip": tip,
             "source": "live",
         }
-        cache["data"] = data
-        cache["ts"] = now
+        _WEATHER_CACHE[key] = {"data": data, "ts": now}
         return data
     except Exception:  # noqa: BLE001
         logger.warning("Weather fetch failed, using fallback")
-        return _WEATHER_FALLBACK
+        return {**_WEATHER_FALLBACK, "location": location}
+
+
+async def geocode_location(query: str) -> List[dict]:
+    """Resolve a place name to coordinates via Open-Meteo's free geocoding API."""
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": query, "count": 5, "language": "en", "format": "json"},
+            )
+            r.raise_for_status()
+            results = r.json().get("results") or []
+    except Exception:  # noqa: BLE001
+        logger.warning("Geocoding failed for %r", query)
+        return []
+    out = []
+    for g in results:
+        parts = [g.get("name"), g.get("admin1"), g.get("country")]
+        label = ", ".join([p for p in parts if p])
+        out.append({
+            "label": label,
+            "name": g.get("name"),
+            "country": g.get("country"),
+            "admin1": g.get("admin1"),
+            "latitude": g.get("latitude"),
+            "longitude": g.get("longitude"),
+        })
+    return out
 
 
 @api_router.get("/weather")
 async def weather():
     return await fetch_weather()
+
+
+@api_router.get("/weather/lookup")
+async def weather_lookup(q: str):
+    """Search any location and return live weather + 7-day forecast for the best match."""
+    q = (q or "").strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="Please enter a location to search.")
+    matches = await geocode_location(q)
+    if not matches and "," in q:
+        # Retry with just the city part, e.g. "Fresno, CA" -> "Fresno"
+        matches = await geocode_location(q.split(",")[0].strip())
+    if not matches:
+        raise HTTPException(status_code=404, detail=f"No location found for '{q}'. Try a city or town name.")
+    top = matches[0]
+    wx = await fetch_weather(top["latitude"], top["longitude"], top["label"])
+    return {"weather": wx, "matched": top, "alternatives": matches[1:]}
 
 
 # ---------------------------------------------------------------------------
@@ -728,7 +773,7 @@ async def impact(user: dict = Depends(get_current_user)):
 # AI routes
 # ---------------------------------------------------------------------------
 SCAN_SYSTEM = (
-    "You are AGROPal, an expert botanist and plant pathologist. Analyze the plant photo and "
+    "You are GreenGuide, an expert botanist and plant pathologist. Analyze the plant photo and "
     "respond with ONLY a JSON object, no prose. Keys: plant_name (string), scientific_name (string), "
     "confidence (integer 0-100), health_status (one of: Healthy, Mild Issues, Needs Attention, Critical), "
     "issue_detected (string, 'None' if healthy), care_summary (string, one sentence), "
@@ -736,21 +781,21 @@ SCAN_SYSTEM = (
 )
 
 DOCTOR_SYSTEM = (
-    "You are AGROPal's AI Plant Doctor. Diagnose the plant problem from the symptoms and/or photo. "
+    "You are GreenGuide's AI Plant Doctor. Diagnose the plant problem from the symptoms and/or photo. "
     "Respond with ONLY a JSON object. Keys: diagnosis (string), severity (one of: Low, Moderate, High), "
     "likely_causes (array of strings), fix_plan (array of 4-6 clear step strings), "
     "prevention (array of 2-4 strings), recommended_products (array of strings)."
 )
 
 NUTRITION_SYSTEM = (
-    "You are AGROPal's Nutrition Advisor. Given a plant and soil, recommend nutrition. "
+    "You are GreenGuide's Nutrition Advisor. Given a plant and soil, recommend nutrition. "
     "Respond with ONLY a JSON object. Keys: fertilizer (string), npk_ratio (string), compost (string), "
     "soil_amendments (array of strings), organic_alternatives (array of strings), "
     "schedule (string), where_to_buy (array of strings)."
 )
 
 CHAT_SYSTEM = (
-    "You are AGROPal, a warm, knowledgeable AI garden copilot. Give practical, encouraging gardening "
+    "You are GreenGuide, a warm, knowledgeable AI garden copilot. Give practical, encouraging gardening "
     "advice about plant care, watering, soil, pests, fertilizer, and harvesting. Keep answers concise "
     "and friendly. Use plain text, short paragraphs or bullet points."
 )
@@ -770,7 +815,7 @@ async def ai_scan(payload: ScanInput, user: dict = Depends(get_current_user)):
 
 
 CROP_LAB_SYSTEM = (
-    "You are AGROPal CropLab, an advanced AI crop-intelligence vision system used by farms, packers and "
+    "You are GreenGuide CropLab, an advanced AI crop-intelligence vision system used by farms, packers and "
     "agribusiness for quality and authenticity screening. Analyze the produce/plant photo and respond with "
     "ONLY a JSON object, no prose. Keys: "
     "species (string), variety (likely cultivar/variety, string), confidence (integer 0-100), "
@@ -830,7 +875,7 @@ async def ai_chat(payload: ChatInput, user: dict = Depends(get_current_user)):
         context += f"The user is asking about their plant: {payload.plant_context}.\n"
     for m in history[-8:]:
         context += f"{m['role'].capitalize()}: {m['content']}\n"
-    prompt = f"{context}User: {payload.message}\nAGROPal:"
+    prompt = f"{context}User: {payload.message}\nGreenGuide:"
 
     reply = await call_ai_text(CHAT_SYSTEM, prompt, f"chat-{user['id']}-{payload.session_id}")
 
@@ -1087,7 +1132,7 @@ async def irrigate(payload: IrrigateInput, user: dict = Depends(get_current_user
 
 
 FARM_ADVISOR_SYSTEM = (
-    "You are AGROPal's farm agronomy advisor for commercial growers. Give precise, practical, "
+    "You are GreenGuide's farm agronomy advisor for commercial growers. Give precise, practical, "
     "regenerative-agriculture guidance on irrigation, soil health, crop nutrition, pests, weather risk "
     "and harvest/market timing. Be concise and actionable. Use plain text with short bullet points."
 )
@@ -1272,7 +1317,7 @@ async def suggest_tasks(user: dict = Depends(get_current_user)):
 
 
 FARM_BRIEFING_SYSTEM = (
-    "You are AGROPal's farm operations AI. Given real field telemetry and the local weather forecast, "
+    "You are GreenGuide's farm operations AI. Given real field telemetry and the local weather forecast, "
     "write a short, sharp daily briefing for the grower. Structure it as: a one-line summary, then 3-5 "
     "prioritized action bullets (most urgent first), then a one-line opportunity or market/timing note. "
     "Be specific, reference field names and numbers, and keep it under 150 words. Plain text, no markdown headers."
@@ -1300,7 +1345,7 @@ async def farm_briefing(user: dict = Depends(get_current_user)):
 
 @api_router.get("/")
 async def root():
-    return {"message": "AGROPal API is growing 🌱"}
+    return {"message": "GreenGuide API is growing 🌱"}
 # ---------------------------------------------------------------------------
 app.include_router(api_router)
 

@@ -1,4 +1,4 @@
-"""Static seed data for AGROPal: plant encyclopedia and local store finder demo data."""
+"""Static seed data for GreenGuide: plant encyclopedia and local store finder demo data."""
 
 PLANTS = [
     {
@@ -416,7 +416,7 @@ SIM_CROPS = {
 
 # Enterprise / large-scale operations data (multi-region farm network)
 ENTERPRISE = {
-    "org": "AGROPal Enterprise Network",
+    "org": "GreenGuide Enterprise Network",
     "kpis": {
         "farms": 1240,
         "total_acres": 486000,

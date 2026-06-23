@@ -53,19 +53,30 @@ export default function Landing() {
       <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? "glass border-b border-border/60" : ""}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center">
+            <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center shadow-md">
               <Leaf className="h-5 w-5 text-primary-foreground" strokeWidth={1.5} />
             </div>
-            <span className="font-serif text-2xl font-semibold tracking-tight">AGROPal</span>
+            <span className={`font-serif text-2xl font-semibold tracking-tight transition-colors ${scrolled ? "text-foreground" : "text-white drop-shadow"}`}>GreenGuide</span>
           </div>
-          <div className="flex items-center gap-3">
-            <Link to="/login" data-testid="landing-login-link" className="text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-2">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              to="/contact"
+              data-testid="landing-contact-link"
+              className={`hidden sm:block text-sm transition-colors px-3 py-2 ${scrolled ? "text-muted-foreground hover:text-foreground" : "text-white/90 hover:text-white"}`}
+            >
+              Contact
+            </Link>
+            <Link
+              to="/login"
+              data-testid="landing-login-link"
+              className={`text-sm font-medium transition-colors px-3 py-2 ${scrolled ? "text-muted-foreground hover:text-foreground" : "text-white/90 hover:text-white"}`}
+            >
               Sign in
             </Link>
             <Link
               to={ctaTo}
               data-testid="landing-cta-nav"
-              className="bg-primary text-primary-foreground rounded-full px-5 py-2 text-sm hover:bg-primary/90 transition-all duration-300"
+              className="bg-primary text-primary-foreground rounded-full px-5 py-2 text-sm font-medium shadow-md hover:bg-primary/90 transition-all duration-300"
             >
               Get Started
             </Link>
@@ -93,7 +104,7 @@ export default function Landing() {
               Everything your plant wishes it could tell you.
             </h1>
             <p className="mt-6 text-lg text-white/85 leading-relaxed max-w-xl">
-              AGROPal helps you identify plants, diagnose problems, feed soil the right way, and grow more
+              GreenGuide helps you identify plants, diagnose problems, feed soil the right way, and grow more
               while wasting less water, fewer resources, and less money.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
@@ -124,7 +135,7 @@ export default function Landing() {
           <div className="max-w-2xl mb-14">
             <span className="text-xs tracking-[0.2em] uppercase font-bold text-accent">What's inside</span>
             <h2 className="font-serif text-3xl sm:text-5xl font-semibold mt-3 tracking-tight">One copilot for every step of growing.</h2>
-            <p className="mt-4 text-muted-foreground text-lg">From the first seed to harvest, AGROPal gives you AI-powered guidance grounded in sustainable practice.</p>
+            <p className="mt-4 text-muted-foreground text-lg">From the first seed to harvest, GreenGuide gives you AI-powered guidance grounded in sustainable practice.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {features.map((f, i) => (
@@ -156,7 +167,7 @@ export default function Landing() {
             Empowering growers through sustainable agriculture, AI, and community.
           </h2>
           <p className="mt-6 text-lg text-primary-foreground/80 leading-relaxed max-w-3xl mx-auto">
-            By combining smart technology with regenerative practices, AGROPal helps people conserve water,
+            By combining smart technology with regenerative practices, GreenGuide helps people conserve water,
             improve soil health, increase profitability, reduce environmental impact, and strengthen local
             food ecosystems — growing more with less.
           </p>
@@ -169,7 +180,7 @@ export default function Landing() {
           <div className="max-w-2xl mb-14">
             <span className="text-xs tracking-[0.2em] uppercase font-bold text-accent">The challenge</span>
             <h2 className="font-serif text-3xl sm:text-5xl font-semibold mt-3 tracking-tight">Growing more food with fewer resources.</h2>
-            <p className="mt-4 text-muted-foreground text-lg">Agriculture faces unprecedented pressure. AGROPal turns these challenges into actionable, sustainable decisions.</p>
+            <p className="mt-4 text-muted-foreground text-lg">Agriculture faces unprecedented pressure. GreenGuide turns these challenges into actionable, sustainable decisions.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {problems.map((p) => (
@@ -213,7 +224,7 @@ export default function Landing() {
             </p>
             <div className="mt-8 flex items-center gap-3">
               <Users className="h-5 w-5 text-primary" strokeWidth={1.5} />
-              <span className="text-muted-foreground">The AGROPal value proposition</span>
+              <span className="text-muted-foreground">The GreenGuide value proposition</span>
             </div>
           </div>
         </div>
@@ -225,7 +236,7 @@ export default function Landing() {
           <Sprout className="h-10 w-10 mx-auto mb-6 text-accent animate-sway" strokeWidth={1.5} />
           <h2 className="font-serif text-3xl sm:text-5xl font-semibold leading-tight">Your greenest season starts today.</h2>
           <p className="mt-5 text-lg text-primary-foreground/80 max-w-xl mx-auto">
-            Join AGROPal and let AI help every plant — and every farm — thrive.
+            Join GreenGuide and let AI help every plant — and every farm — thrive.
           </p>
           <Link
             to={ctaTo}
@@ -241,9 +252,13 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Leaf className="h-5 w-5 text-primary" strokeWidth={1.5} />
-            <span className="font-serif text-xl font-semibold">AGROPal</span>
+            <span className="font-serif text-xl font-semibold">GreenGuide</span>
           </div>
-          <p className="text-sm text-muted-foreground">Grow more with less — water, waste, and cost. © 2026 AGROPal.</p>
+          <div className="flex items-center gap-6">
+            <Link to="/contact" data-testid="footer-contact-link" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Contact</Link>
+            <Link to="/login" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Sign in</Link>
+          </div>
+          <p className="text-sm text-muted-foreground">Grow more with less — water, waste, and cost. © 2026 GreenGuide.</p>
         </div>
       </footer>
     </div>

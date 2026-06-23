@@ -655,7 +655,7 @@ function Connectivity() {
             <h3 className="font-serif text-xl font-semibold">Satellite Uplink</h3>
           </div>
           <p className="text-sm text-muted-foreground mb-5">
-            When the internet drops, AGROPal connects over a low-earth-orbit satellite link to pull imagery, soil and market data — then syncs your local edge device automatically.
+            When the internet drops, GreenGuide connects over a low-earth-orbit satellite link to pull imagery, soil and market data — then syncs your local edge device automatically.
           </p>
 
           <div className="relative h-44 rounded-2xl bg-[#2C332A] overflow-hidden flex items-center justify-center mb-5">

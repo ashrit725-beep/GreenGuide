@@ -62,7 +62,7 @@ export default function Scanner() {
         eyebrow="Plant Scanner"
         icon={ScanLine}
         title="Snap it. Know it. Grow it."
-        subtitle="Upload a photo and AGROPal will identify your plant, assess its health, and tell you exactly what to do next."
+        subtitle="Upload a photo and GreenGuide will identify your plant, assess its health, and tell you exactly what to do next."
       />
 
       <div className="grid lg:grid-cols-2 gap-8">

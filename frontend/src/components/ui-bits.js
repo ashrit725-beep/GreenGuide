@@ -1,4 +1,4 @@
-// Shared small UI helpers for AGROPal pages
+// Shared small UI helpers for GreenGuide pages
 export function PageHeader({ eyebrow, title, subtitle, icon: Icon }) {
   return (
     <div className="mb-8 sm:mb-12 animate-float-up">

@@ -61,7 +61,7 @@ export default function VerifyEmail() {
     setLoading(true);
     try {
       await verifyEmail(email, code);
-      toast.success("Email verified — welcome to AGROPal! 🌱");
+      toast.success("Email verified — welcome to GreenGuide! 🌱");
       navigate("/app/garden");
     } catch (err) {
       setError(formatApiError(err.response?.data?.detail) || err.message);
@@ -101,7 +101,7 @@ export default function VerifyEmail() {
             <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center">
               <Leaf className="h-5 w-5 text-primary-foreground" strokeWidth={1.5} />
             </div>
-            <span className="font-serif text-2xl font-semibold">AGROPal</span>
+            <span className="font-serif text-2xl font-semibold">GreenGuide</span>
           </Link>
 
           <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-5">
