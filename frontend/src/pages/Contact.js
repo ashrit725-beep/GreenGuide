@@ -7,7 +7,7 @@ const FOUNDER = {
   name: "Ashrit Talluri",
   role: "Founder & Builder",
   phone: "7706493107",
-  email: "billtall61@gmail.com",
+  email: "ashrit725@gmail.com",
 };
 
 export default function Contact() {
