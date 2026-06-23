@@ -3,12 +3,12 @@ import { useState } from "react";
 import { Leaf, Phone, Mail, ArrowLeft, Send, MapPin, Sparkles, User } from "lucide-react";
 import { toast } from "sonner";
 
-const FOUNDER = {
-  name: "Ashrit Talluri",
-  role: "Founder & Builder",
-  phone: "7706493107",
-  email: "ashrit725@gmail.com",
-};
+const TEAM = [
+  { name: "Ashrit Talluri", role: "Founder & Builder", phone: "7706493107", email: "ashrit725@gmail.com" },
+  { name: "Aadi Jaiswal", role: "Growth & Engagement Lead", phone: "(404) 922-7227" },
+  { name: "Aditya Mirchandani", role: "Managing Director", phone: "(404) 855-1929" },
+];
+const FOUNDER = TEAM[0];
 
 export default function Contact() {
   const [form, setForm] = useState({ name: "", email: "", message: "" });
@@ -61,51 +61,44 @@ export default function Contact() {
 
       {/* Content */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20 grid lg:grid-cols-2 gap-10">
-        {/* Founder card */}
-        <div className="space-y-6" data-testid="founder-card">
+        {/* Team cards */}
+        <div className="space-y-6" data-testid="team-cards">
           <div className="bg-card rounded-3xl border border-border p-8 sm:p-10">
-            <div className="flex items-center gap-4 mb-6">
-              <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                <User className="h-8 w-8" strokeWidth={1.5} />
-              </div>
-              <div>
-                <h2 className="font-serif text-2xl font-semibold">{FOUNDER.name}</h2>
-                <p className="text-sm text-accent font-medium">{FOUNDER.role}</p>
-              </div>
-            </div>
-            <p className="text-muted-foreground leading-relaxed mb-8">
-              GreenGuide is built and led by {FOUNDER.name}. Whether you're a backyard gardener or running thousands
-              of acres, reach out anytime — happy to help you grow more with less.
-            </p>
+            <h2 className="font-serif text-2xl font-semibold mb-1">Meet the team</h2>
+            <p className="text-sm text-muted-foreground mb-7">The people building GreenGuide — reach any of us directly.</p>
 
-            <div className="space-y-3">
-              <a
-                href={`tel:${FOUNDER.phone}`}
-                data-testid="contact-phone-link"
-                className="flex items-center gap-4 rounded-2xl border border-border p-4 hover:border-primary hover:bg-primary/5 transition-all duration-300 group"
-              >
-                <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <Phone className="h-5 w-5" strokeWidth={1.5} />
+            <div className="space-y-5">
+              {TEAM.map((m, i) => (
+                <div key={m.name} data-testid={`team-member-${i}`} className="rounded-2xl border border-border p-5 hover:border-primary/40 hover:bg-primary/5 transition-all duration-300">
+                  <div className="flex items-center gap-4 mb-4">
+                    <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <User className="h-6 w-6" strokeWidth={1.5} />
+                    </div>
+                    <div>
+                      <h3 className="font-serif text-xl font-semibold leading-tight">{m.name}</h3>
+                      <p className="text-sm text-accent font-medium">{m.role}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <a
+                      href={`tel:${m.phone.replace(/[^0-9+]/g, "")}`}
+                      data-testid={`team-phone-${i}`}
+                      className="flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:border-primary hover:text-primary transition-colors"
+                    >
+                      <Phone className="h-4 w-4" strokeWidth={1.5} /> {m.phone}
+                    </a>
+                    {m.email && (
+                      <a
+                        href={`mailto:${m.email}`}
+                        data-testid={`team-email-${i}`}
+                        className="flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:border-primary hover:text-primary transition-colors break-all"
+                      >
+                        <Mail className="h-4 w-4 shrink-0" strokeWidth={1.5} /> {m.email}
+                      </a>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Call or text</p>
-                  <p className="font-medium text-lg">{FOUNDER.phone}</p>
-                </div>
-              </a>
-
-              <a
-                href={`mailto:${FOUNDER.email}`}
-                data-testid="contact-email-link"
-                className="flex items-center gap-4 rounded-2xl border border-border p-4 hover:border-primary hover:bg-primary/5 transition-all duration-300 group"
-              >
-                <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <Mail className="h-5 w-5" strokeWidth={1.5} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Email</p>
-                  <p className="font-medium text-lg break-all">{FOUNDER.email}</p>
-                </div>
-              </a>
+              ))}
             </div>
           </div>
 
