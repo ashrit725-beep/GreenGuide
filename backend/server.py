@@ -195,6 +195,46 @@ async def create_and_send_code(email: str, name: str = "there") -> bool:
     return await send_email(email, "Your GreenGuide verification code", _verification_email_html(name, code))
 
 
+def _reset_email_html(name: str, code: str) -> str:
+    return f"""
+    <div style="background:#F9F8F6;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#2C332A">
+      <div style="max-width:480px;margin:auto;background:#fff;border:1px solid #E4E2DC;border-radius:20px;overflow:hidden">
+        <div style="background:#4A6741;padding:28px 32px;color:#fff">
+          <div style="font-size:24px;font-weight:700">🌱 GreenGuide</div>
+          <div style="opacity:.85;font-size:13px;margin-top:4px">Password reset</div>
+        </div>
+        <div style="padding:32px">
+          <p style="font-size:16px">Hi {name},</p>
+          <p style="color:#5C6658;font-size:15px;line-height:1.6">
+            We received a request to reset your GreenGuide password. Use the code below to set a new one.
+          </p>
+          <div style="margin:28px 0;text-align:center">
+            <div style="display:inline-block;background:#F0EFEB;border:1px dashed #C49A6C;border-radius:14px;
+              padding:18px 30px;font-size:34px;letter-spacing:10px;font-weight:700;color:#3D5635">{code}</div>
+          </div>
+          <p style="color:#5C6658;font-size:13px">This code expires in 15 minutes. If you didn't request a reset, you can safely ignore this email — your password won't change.</p>
+          <p style="color:#9BA383;font-size:12px;margin-top:24px">Grow more with less — water, waste &amp; cost. 🌿</p>
+        </div>
+      </div>
+    </div>
+    """
+
+
+async def create_and_send_reset_code(email: str, name: str = "there") -> bool:
+    code = _gen_code()
+    await db.password_resets.update_one(
+        {"email": email},
+        {"$set": {
+            "email": email,
+            "code": code,
+            "expires_at": datetime.now(timezone.utc) + timedelta(minutes=15),
+            "created_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+    return await send_email(email, "Reset your GreenGuide password", _reset_email_html(name, code))
+
+
 # ---------------------------------------------------------------------------
 # Farm Simulator engine
 # ---------------------------------------------------------------------------
@@ -300,6 +340,16 @@ class VerifyInput(BaseModel):
 
 class ResendInput(BaseModel):
     email: EmailStr
+
+
+class ForgotPasswordInput(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordInput(BaseModel):
+    email: EmailStr
+    code: str
+    new_password: str
 
 
 class GardenPlantInput(BaseModel):
@@ -474,6 +524,42 @@ async def resend_code(payload: ResendInput):
         raise HTTPException(status_code=400, detail="Email is already verified. Please sign in.")
     sent = await create_and_send_code(email, user.get("name", "there"))
     return {"message": "A new verification code is on its way.", "email_sent": sent}
+
+
+@api_router.post("/auth/forgot-password")
+async def forgot_password(payload: ForgotPasswordInput):
+    email = payload.email.lower()
+    user = await db.users.find_one({"email": email})
+    # Always return a generic response so we never reveal whether an email exists.
+    if user:
+        await create_and_send_reset_code(email, user.get("name", "there"))
+    return {"message": "If an account exists for that email, we've sent a password reset code."}
+
+
+@api_router.post("/auth/reset-password")
+async def reset_password(payload: ResetPasswordInput):
+    email = payload.email.lower()
+    if len(payload.new_password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+    rec = await db.password_resets.find_one({"email": email})
+    if not rec or rec.get("code") != payload.code.strip():
+        raise HTTPException(status_code=400, detail="Invalid reset code.")
+    expires = rec["expires_at"]
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Reset code expired. Please request a new one.")
+    user = await db.users.find_one({"email": email})
+    if not user:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    await db.users.update_one(
+        {"email": email},
+        {"$set": {"password_hash": hash_password(payload.new_password), "verified": True}},
+    )
+    await db.password_resets.delete_one({"email": email})  # single-use
+    uid = str(user["_id"])
+    token = create_access_token(uid, email)
+    return {"token": token, "user": {"id": uid, "name": user.get("name"), "email": email, "role": user.get("role", "user")}}
 
 
 @api_router.post("/auth/login")

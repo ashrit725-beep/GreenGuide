@@ -48,13 +48,23 @@ export function AuthProvider({ children }) {
     await api.post("/auth/resend-code", { email });
   };
 
+  const forgotPassword = async (email) => {
+    const res = await api.post("/auth/forgot-password", { email });
+    return res.data;
+  };
+
+  const resetPassword = async (email, code, newPassword) => {
+    const res = await api.post("/auth/reset-password", { email, code, new_password: newPassword });
+    persist(res.data);
+  };
+
   const logout = () => {
     localStorage.removeItem("agropal_token");
     setUser(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, register, verifyEmail, resendCode, logout }}>
+    <AuthContext.Provider value={{ user, ready, login, register, verifyEmail, resendCode, forgotPassword, resetPassword, logout }}>
       {children}
     </AuthContext.Provider>
   );

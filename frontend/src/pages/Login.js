@@ -80,6 +80,11 @@ export default function Login() {
                 required
                 className="mt-1.5 w-full rounded-xl border border-border bg-card px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
               />
+              <div className="mt-2 text-right">
+                <Link to="/forgot-password" data-testid="forgot-password-link" className="text-sm text-primary font-medium hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
             {error && <p data-testid="login-error" className="text-sm text-destructive">{error}</p>}
             <button

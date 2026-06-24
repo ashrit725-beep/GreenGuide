@@ -1,12 +1,13 @@
 import { useState, useRef } from "react";
 import {
   Microscope, Upload, Loader2, Sparkles, RotateCcw, Dna, Leaf, Award, Clock, ShieldAlert,
-  Apple, AlertTriangle, CheckCircle2, Volume2, Square,
+  Apple, AlertTriangle, CheckCircle2, Volume2, Square, Camera,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useSpeech } from "../lib/useSpeech";
 import { PageHeader } from "../components/ui-bits";
+import CameraCapture from "../components/CameraCapture";
 
 const gmoStyle = {
   Unlikely: "bg-chart-1/15 text-chart-1",
@@ -37,12 +38,17 @@ export default function CropLab() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const { speak, loading: ttsLoading, playing } = useSpeech("onyx");
+  const [camera, setCamera] = useState(false);
 
   const onFile = (file) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => { setPreview(reader.result); setBase64(reader.result); setResult(null); };
     reader.readAsDataURL(file);
+  };
+
+  const onCapture = (dataUrl) => {
+    setPreview(dataUrl); setBase64(dataUrl); setResult(null); setCamera(false);
   };
 
   const analyze = async () => {
@@ -77,16 +83,30 @@ export default function CropLab() {
         {/* Upload */}
         <div className="bg-card rounded-2xl border border-border p-8 h-fit">
           {!preview ? (
-            <div
-              onClick={() => fileRef.current?.click()}
-              data-testid="croplab-dropzone"
-              className="border-2 border-dashed border-border rounded-2xl p-12 text-center cursor-pointer hover:border-primary hover:bg-muted/40 transition-all duration-300"
-            >
-              <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-5">
-                <Upload className="h-8 w-8" strokeWidth={1.5} />
+            <div>
+              <div
+                onClick={() => fileRef.current?.click()}
+                data-testid="croplab-dropzone"
+                className="border-2 border-dashed border-border rounded-2xl p-12 text-center cursor-pointer hover:border-primary hover:bg-muted/40 transition-all duration-300"
+              >
+                <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-5">
+                  <Upload className="h-8 w-8" strokeWidth={1.5} />
+                </div>
+                <p className="font-medium text-lg">Upload a produce or crop photo</p>
+                <p className="text-sm text-muted-foreground mt-1">Fruit, vegetable, grain or leaf · JPG or PNG</p>
               </div>
-              <p className="font-medium text-lg">Upload a produce or crop photo</p>
-              <p className="text-sm text-muted-foreground mt-1">Fruit, vegetable, grain or leaf · JPG or PNG</p>
+              <div className="flex items-center gap-3 my-4">
+                <div className="h-px flex-1 bg-border" />
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">or</span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                onClick={() => setCamera(true)}
+                data-testid="croplab-camera-btn"
+                className="w-full bg-primary text-primary-foreground rounded-full py-3 font-medium hover:bg-primary/90 transition-all duration-300 flex items-center justify-center gap-2"
+              >
+                <Camera className="h-4 w-4" strokeWidth={1.5} /> Take a live photo
+              </button>
             </div>
           ) : (
             <div>
@@ -212,6 +232,8 @@ export default function CropLab() {
           )}
         </div>
       </div>
+
+      {camera && <CameraCapture onCapture={onCapture} onClose={() => setCamera(false)} />}
     </div>
   );
 }

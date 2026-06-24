@@ -1,8 +1,9 @@
 import { useState, useRef } from "react";
-import { Upload, ScanLine, Loader2, Sparkles, Plus, RotateCcw, CheckCircle2 } from "lucide-react";
+import { Upload, ScanLine, Loader2, Sparkles, Plus, RotateCcw, CheckCircle2, Camera } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { PageHeader, HealthBadge } from "../components/ui-bits";
+import CameraCapture from "../components/CameraCapture";
 
 export default function Scanner() {
   const fileRef = useRef(null);
@@ -10,6 +11,7 @@ export default function Scanner() {
   const [base64, setBase64] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const [camera, setCamera] = useState(false);
 
   const onFile = (file) => {
     if (!file) return;
@@ -20,6 +22,13 @@ export default function Scanner() {
       setResult(null);
     };
     reader.readAsDataURL(file);
+  };
+
+  const onCapture = (dataUrl) => {
+    setPreview(dataUrl);
+    setBase64(dataUrl);
+    setResult(null);
+    setCamera(false);
   };
 
   const scan = async () => {
@@ -69,16 +78,30 @@ export default function Scanner() {
         {/* Upload */}
         <div className="bg-card rounded-2xl border border-border p-8">
           {!preview ? (
-            <div
-              onClick={() => fileRef.current?.click()}
-              data-testid="scanner-dropzone"
-              className="border-2 border-dashed border-border rounded-2xl p-12 text-center cursor-pointer hover:border-primary hover:bg-muted/40 transition-all duration-300"
-            >
-              <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-5">
-                <Upload className="h-8 w-8" strokeWidth={1.5} />
+            <div>
+              <div
+                onClick={() => fileRef.current?.click()}
+                data-testid="scanner-dropzone"
+                className="border-2 border-dashed border-border rounded-2xl p-12 text-center cursor-pointer hover:border-primary hover:bg-muted/40 transition-all duration-300"
+              >
+                <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-5">
+                  <Upload className="h-8 w-8" strokeWidth={1.5} />
+                </div>
+                <p className="font-medium text-lg">Upload a plant photo</p>
+                <p className="text-sm text-muted-foreground mt-1">Clear, well-lit photos work best · JPG or PNG</p>
               </div>
-              <p className="font-medium text-lg">Upload a plant photo</p>
-              <p className="text-sm text-muted-foreground mt-1">Clear, well-lit photos work best · JPG or PNG</p>
+              <div className="flex items-center gap-3 my-4">
+                <div className="h-px flex-1 bg-border" />
+                <span className="text-xs text-muted-foreground uppercase tracking-wider">or</span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                onClick={() => setCamera(true)}
+                data-testid="scanner-camera-btn"
+                className="w-full bg-primary text-primary-foreground rounded-full py-3 font-medium hover:bg-primary/90 transition-all duration-300 flex items-center justify-center gap-2"
+              >
+                <Camera className="h-4 w-4" strokeWidth={1.5} /> Take a live photo
+              </button>
             </div>
           ) : (
             <div>
@@ -170,6 +193,8 @@ export default function Scanner() {
           )}
         </div>
       </div>
+
+      {camera && <CameraCapture onCapture={onCapture} onClose={() => setCamera(false)} />}
     </div>
   );
 }

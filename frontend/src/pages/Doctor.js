@@ -1,9 +1,10 @@
 import { useState, useRef } from "react";
-import { Stethoscope, Loader2, Upload, Sparkles, ShieldCheck, AlertTriangle, ListChecks, ShoppingBag, Volume2, Square, UserRound } from "lucide-react";
+import { Stethoscope, Loader2, Upload, Sparkles, ShieldCheck, AlertTriangle, ListChecks, ShoppingBag, Volume2, Square, UserRound, Camera } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useSpeech } from "../lib/useSpeech";
 import { PageHeader, HealthBadge } from "../components/ui-bits";
+import CameraCapture from "../components/CameraCapture";
 
 function buildSpeech(r) {
   const parts = [`Hello, I'm Doctor Sage, your AI plant pathologist.`];
@@ -28,6 +29,7 @@ export default function Doctor() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const { speak, loading: ttsLoading, playing } = useSpeech("sage");
+  const [camera, setCamera] = useState(false);
 
   const listen = async () => {
     try {
@@ -45,6 +47,12 @@ export default function Doctor() {
       setBase64(reader.result);
     };
     reader.readAsDataURL(file);
+  };
+
+  const onCapture = (dataUrl) => {
+    setPreview(dataUrl);
+    setBase64(dataUrl);
+    setCamera(false);
   };
 
   const diagnose = async () => {
@@ -111,6 +119,14 @@ export default function Doctor() {
             )}
           </div>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+          <button
+            type="button"
+            onClick={() => setCamera(true)}
+            data-testid="doctor-camera-btn"
+            className="w-full -mt-2 rounded-full border border-primary/30 bg-primary/5 text-primary py-2.5 text-sm font-medium hover:bg-primary/10 transition-colors flex items-center justify-center gap-2"
+          >
+            <Camera className="h-4 w-4" strokeWidth={1.5} /> Take a live photo
+          </button>
 
           <button
             onClick={diagnose}
@@ -218,6 +234,8 @@ export default function Doctor() {
           )}
         </div>
       </div>
+
+      {camera && <CameraCapture onCapture={onCapture} onClose={() => setCamera(false)} />}
     </div>
   );
 }
