@@ -27,7 +27,8 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, ConfigDict, BeforeValidator, EmailStr
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+from anthropic import AsyncAnthropic
+from openai import AsyncOpenAI
 
 from seed_data import PLANTS, STORES, FARM_FIELDS, MARKET, OFFLINE_RECOMMENDATIONS, SATELLITE_PACKETS, SIM_CROPS, ENTERPRISE
 
@@ -43,6 +44,19 @@ JWT_ALGORITHM = "HS256"
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 AI_PROVIDER = os.environ.get('DEFAULT_AI_PROVIDER', 'gemini')
 AI_MODEL = os.environ.get('DEFAULT_AI_MODEL', 'gemini-3.1-pro-preview')
+
+# Direct provider integrations (user-supplied keys)
+ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+KIMI_API_KEY = os.environ.get('KIMI_API_KEY')
+KIMI_BASE_URL = os.environ.get('KIMI_BASE_URL', 'https://api.moonshot.ai/v1')
+ANTHROPIC_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5')
+KIMI_MODEL = os.environ.get('KIMI_MODEL', 'kimi-k3')
+OPENAI_TTS_MODEL = os.environ.get('OPENAI_TTS_MODEL', 'gpt-4o-mini-tts')
+
+anthropic_client = AsyncAnthropic(api_key=ANTHROPIC_API_KEY) if ANTHROPIC_API_KEY else None
+openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
+kimi_client = AsyncOpenAI(api_key=KIMI_API_KEY, base_url=KIMI_BASE_URL) if KIMI_API_KEY else None
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("agropal")
@@ -420,44 +434,58 @@ def _extract_json(text: str) -> Any:
 
 
 async def call_ai_json(system_message: str, prompt: str, image_base64: Optional[str] = None) -> dict:
-    if not EMERGENT_LLM_KEY:
+    """Vision + structured JSON via Anthropic Claude."""
+    if not anthropic_client:
         raise HTTPException(status_code=503, detail="AI service not configured")
-    chat = LlmChat(
-        api_key=EMERGENT_LLM_KEY,
-        session_id=f"agropal-{secrets.token_hex(6)}",
-        system_message=system_message,
-    ).with_model(AI_PROVIDER, AI_MODEL)
-
-    file_contents = None
+    content = []
     if image_base64:
-        clean = image_base64.split(",", 1)[1] if image_base64.startswith("data:") else image_base64
-        file_contents = [ImageContent(image_base64=clean)]
-
-    user_msg = UserMessage(text=prompt, file_contents=file_contents)
+        media_type = "image/jpeg"
+        if image_base64.startswith("data:"):
+            try:
+                media_type = image_base64[5:image_base64.index(";")]
+            except ValueError:
+                media_type = "image/jpeg"
+            clean = image_base64.split(",", 1)[1]
+        else:
+            clean = image_base64
+        content.append({
+            "type": "image",
+            "source": {"type": "base64", "media_type": media_type, "data": clean},
+        })
+    content.append({"type": "text", "text": prompt})
     try:
-        response = await chat.send_message(user_msg)
+        msg = await anthropic_client.messages.create(
+            model=ANTHROPIC_MODEL,
+            max_tokens=3000,
+            system=system_message + "\n\nRespond with ONLY valid JSON — no markdown fences, no prose.",
+            messages=[{"role": "user", "content": content}],
+        )
+        response = "".join(b.text for b in msg.content if getattr(b, "type", None) == "text")
     except Exception as e:  # noqa: BLE001
-        logger.exception("AI call failed")
+        logger.exception("Anthropic call failed")
         raise HTTPException(status_code=502, detail=f"AI request failed: {e}")
 
-    data = _extract_json(response if isinstance(response, str) else str(response))
+    data = _extract_json(response)
     if data is None:
         raise HTTPException(status_code=502, detail="AI returned an unparseable response")
     return data
 
 
 async def call_ai_text(system_message: str, prompt: str, session_id: str) -> str:
-    if not EMERGENT_LLM_KEY:
+    """Conversational text via Kimi (Moonshot, OpenAI-compatible)."""
+    if not kimi_client:
         raise HTTPException(status_code=503, detail="AI service not configured")
-    chat = LlmChat(
-        api_key=EMERGENT_LLM_KEY,
-        session_id=session_id,
-        system_message=system_message,
-    ).with_model(AI_PROVIDER, AI_MODEL)
     try:
-        return await chat.send_message(UserMessage(text=prompt))
+        resp = await kimi_client.chat.completions.create(
+            model=KIMI_MODEL,
+            messages=[
+                {"role": "system", "content": system_message},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        return resp.choices[0].message.content or ""
     except Exception as e:  # noqa: BLE001
-        logger.exception("AI chat failed")
+        logger.exception("Kimi chat failed")
         raise HTTPException(status_code=502, detail=f"AI request failed: {e}")
 
 
@@ -988,15 +1016,18 @@ class TTSInput(BaseModel):
 
 @api_router.post("/ai/tts")
 async def ai_tts(payload: TTSInput, user: dict = Depends(get_current_user)):
-    if not EMERGENT_LLM_KEY:
+    if not openai_client:
         raise HTTPException(status_code=503, detail="Voice service not configured")
     text = (payload.text or "").strip()[:4000]
     if not text:
         raise HTTPException(status_code=400, detail="No text to read")
     try:
-        from emergentintegrations.llm.openai import OpenAITextToSpeech
-        tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
-        audio_bytes = await tts.generate_speech(text=text, model="tts-1", voice=payload.voice)
+        resp = await openai_client.audio.speech.create(
+            model=OPENAI_TTS_MODEL,
+            voice=payload.voice,
+            input=text,
+        )
+        audio_bytes = resp.content
         return {"audio_base64": base64.b64encode(audio_bytes).decode("utf-8"), "mime": "audio/mpeg"}
     except Exception as e:  # noqa: BLE001
         logger.exception("TTS failed")

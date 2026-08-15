@@ -2,6 +2,8 @@ import "./App.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider } from "./context/AuthContext";
+import { ConsentProvider } from "./context/ConsentContext";
+import ConsentBanner from "./components/ConsentBanner";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppLayout from "./components/AppLayout";
 
@@ -25,8 +27,9 @@ import Contact from "./pages/Contact";
 function App() {
   return (
     <div className="App">
-      <AuthProvider>
-        <BrowserRouter>
+      <ConsentProvider>
+        <AuthProvider>
+          <BrowserRouter>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
@@ -56,9 +59,11 @@ function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </BrowserRouter>
-        <Toaster position="top-center" richColors />
-      </AuthProvider>
+          </BrowserRouter>
+          <Toaster position="top-center" richColors />
+          <ConsentBanner />
+        </AuthProvider>
+      </ConsentProvider>
     </div>
   );
 }

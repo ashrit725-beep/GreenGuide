@@ -21,6 +21,19 @@ farmers and large corporations, add a 4-slide demo slideshow, and a satellite/of
 
 ## Implemented (June 2026)
 
+### LLM provider swap → user's own keys (Aug 15, 2026)
+- Migrated off the Emergent universal key (emergentintegrations) to the user's **own native provider keys** in backend/.env.
+- **Anthropic `claude-sonnet-5`** (native `anthropic` SDK) → vision + structured JSON: Scanner (/ai/scan), CropLab (/ai/crop-lab), Doctor (/ai/doctor), Nutrition (/ai/nutrition).
+- **Kimi/Moonshot `kimi-k3`** (OpenAI-compatible SDK, base_url https://api.moonshot.ai/v1) → text: chat (/ai/chat), farm-advisor, farm briefing. NOTE: kimi-k3 only allows temperature=1 (omit override).
+- **OpenAI `gpt-4o-mini-tts`** (native `openai` SDK) → voice TTS (/ai/tts), voices sage/onyx.
+- Keys/models configurable via env: ANTHROPIC_API_KEY, OPENAI_API_KEY, KIMI_API_KEY, KIMI_BASE_URL, ANTHROPIC_MODEL, KIMI_MODEL, OPENAI_TTS_MODEL.
+- All 7 AI endpoints tested live and passing. Google AdSense verification script (ca-pub-7966125619756477) added to index.html <head>.
+
+### Forgot password + live camera (June 24, 2026)
+- Password reset via emailed 6-digit code: POST /auth/forgot-password (no email enumeration), /auth/reset-password (expiry, single-use, bcrypt). Frontend /forgot-password 2-step page + login link.
+- Reusable CameraCapture modal (getUserMedia, graceful fallback) on Scanner, CropLab, Doctor.
+
+
 ### Farm OS upgrade (June 15, 2026) — "make Farm OS a lot better"
 - **AI Farm Briefing** (POST /api/farm/briefing): Gemini-generated daily plan from real field telemetry + live weather.
 - **Real weather** (GET /api/weather): live 7-day forecast via Open-Meteo (free, no key), 20-min cache, static fallback (source flag). Powers a weather-driven irrigation strip + watering tip.
